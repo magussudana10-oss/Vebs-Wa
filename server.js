@@ -1202,7 +1202,12 @@ function getMentionedJids(message) {
 }
 
 function normalizeJid(value) {
-  return String(value || "").trim().toLowerCase().replace(/:\\d+(?=@)/, "");
+  let jid = String(value || "").trim().toLowerCase().replace(/:\\d+(?=@)/, "");
+  // Accept digits-only owner phone numbers and legacy c.us PN JIDs.
+  // Never rewrite @lid identifiers or infer identity from profile names.
+  if (/^\\d{7,20}$/.test(jid)) jid += "@s.whatsapp.net";
+  if (/^\\d{7,20}@c\\.us$/.test(jid)) jid = jid.replace(/@c\\.us$/, "@s.whatsapp.net");
+  return jid;
 }
 async function isOwnerMessage(message, sender) {
   if (!MAGUS_OWNER_JID) return false;
