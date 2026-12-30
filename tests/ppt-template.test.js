@@ -3,8 +3,18 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import AdmZip from 'adm-zip';
 import { ensureEightSlides, createPptReport } from '../pptReport.js';
+import { replaceShapeText } from '../patches/pptReport-template-fix.js';
 
 const templatePath = new URL('../templates/Performance_Review_Jatim5_Executive_Summary_Style.pptx', import.meta.url);
+
+
+test('long management copy receives a readable capped font size and slide breaks', () => {
+  const xml = '<p:sp><p:nvSpPr><p:cNvPr id="1" name="TextBox 9"/></p:nvSpPr><p:txBody><a:bodyPr/><a:p><a:r><a:rPr sz="2400"/><a:t>Old text</a:t></a:r></a:p></p:txBody></p:sp>';
+  const updated = replaceShapeText(xml, 'TextBox 9', '01  First management action with enough detail.\n02  Second action with owner and measurable target.\n03  Third action with review cadence and escalation.');
+  assert.match(updated, /sz="1100"/, 'long copy font must be capped');
+  assert.equal((updated.match(/<a:br\/>/g) || []).length, 2, 'each new paragraph is separated');
+  assert.match(updated, /<a:normAutofit\/>/, 'text box must use shrink-to-fit');
+});
 
 test('template expands to eight structurally linked slides', () => {
   assert.equal(fs.existsSync(templatePath), true, 'PPTX template must exist');
