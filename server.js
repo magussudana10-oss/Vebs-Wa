@@ -63,8 +63,9 @@ const BOT_NAME = "VEBS";
 const GROUP_TRIGGER_REGEX = /\bvebs\b/i;
 const MAX_HISTORY_MESSAGES = 12;
 const MAX_PROCESSED_IDS = 2000;
-// Retry transient Gemini overloads once per model; keep the total retry budget bounded.
-const GEMINI_MAX_ATTEMPTS_PER_MODEL = 2;
+// Move to the next configured fallback promptly on transient overloads/timeouts.
+// One attempt per model avoids waiting through repeated retries before fallback.
+const GEMINI_MAX_ATTEMPTS_PER_MODEL = 1;
 const GEMINI_REQUEST_TIMEOUT_MS = Math.max(15000, Number(process.env.GEMINI_REQUEST_TIMEOUT_MS || 20000));
 
 // Instruksi ringkas khusus chat ringan. Jalur analisis lengkap tetap memakai prompt baseline.
