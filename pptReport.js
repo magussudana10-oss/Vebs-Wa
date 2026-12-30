@@ -171,8 +171,10 @@ function buildTextMap(current, pq, disb, insight, dateLabel) {
 
 function appendPresentationSlide(zip, sourceSlide, newSlide, relId, slideId) {
   const sourceXml = zip.readAsText(`ppt/slides/slide${sourceSlide}.xml`);
-  const sourceRels = zip.readAsText(`ppt/slides/_rels/slide${sourceSlide}.xml.rels`);
+  let sourceRels = zip.readAsText(`ppt/slides/_rels/slide${sourceSlide}.xml.rels`);
   if (!sourceXml || !sourceRels) throw new Error(`Template PPT: sumber slide ${sourceSlide} atau relasinya tidak ditemukan.`);
+  // A duplicated slide must not point at the source slide's notes part.
+  sourceRels = sourceRels.replace(/<Relationship\\b(?=[^>]*Type="[^"]*\/notesSlide")[^>]*\\/>/g, '');
   const slidePath = `ppt/slides/slide${newSlide}.xml`;
   const relPath = `ppt/slides/_rels/slide${newSlide}.xml.rels`;
   if (zip.getEntry(slidePath)) throw new Error(`Template PPT: ${slidePath} sudah ada; proses dihentikan untuk mencegah duplikasi.`);
@@ -186,9 +188,11 @@ function appendPresentationSlide(zip, sourceSlide, newSlide, relId, slideId) {
   if (presentation.includes(`r:id="${relId}"`) || presentationRels.includes(`Id="${relId}"`)) throw new Error('Template PPT: relationship ID slide baru sudah digunakan.');
   const ids = [...presentation.matchAll(/<p:sldId\b[^>]*\bid="(\d+)"/g)].map(x => Number(x[1]));
   const nextId = Math.max(255, ...ids) + 1;
+  const finalSlideId = slideId || nextId;
+  if (ids.includes(Number(finalSlideId))) throw new Error('Template PPT: slide ID baru sudah digunakan.');
   const sldListEnd = presentation.indexOf('</p:sldIdLst>');
   if (sldListEnd < 0) throw new Error('Template PPT: p:sldIdLst tidak ditemukan.');
-  presentation = presentation.slice(0, sldListEnd) + `<p:sldId id="${slideId || nextId}" r:id="${relId}"/>` + presentation.slice(sldListEnd);
+  presentation = presentation.slice(0, sldListEnd) + `<p:sldId id="${finalSlideId}" r:id="${relId}"/>` + presentation.slice(sldListEnd);
   const relEnd = presentationRels.indexOf('</Relationships>');
   if (relEnd < 0) throw new Error('Template PPT: Relationships tidak ditemukan.');
   presentationRels = presentationRels.slice(0, relEnd) + `<Relationship Id="${relId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide${newSlide}.xml"/>` + presentationRels.slice(relEnd);
