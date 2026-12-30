@@ -5,15 +5,27 @@ function xmlEscape(value) {
     .replace(/>/g, '&gt;');
 }
 
+function applyShrinkToFit(shapeXml) {
+  // Preserve the template typography and geometry; shrink text only when needed.
+  if (/<a:normAutofit\b/.test(shapeXml)) return shapeXml;
+  if (/<a:spAutoFit\b/.test(shapeXml)) {
+    return shapeXml.replace(/<a:spAutoFit\b[^>]*\/>/, '<a:normAutofit/>');
+  }
+  if (/<a:bodyPr\b[^>]*\/>/.test(shapeXml)) {
+    return shapeXml.replace(/<a:bodyPr\b([^>]*)\/>/, '<a:bodyPr$1><a:normAutofit/></a:bodyPr>');
+  }
+  return shapeXml.replace(/(<a:bodyPr\b[^>]*>)/, '$1<a:normAutofit/>');
+}
+
 function replaceShapeText(xml, shapeName, value) {
-  const escapedName = String(shapeName).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const escapedName = String(shapeName).replace(/[.*+?^$\{\}()|[\]\\]/g, '\\$&');
   const shapeRe = new RegExp('(<p:sp>(?:(?!<p:sp>).)*?<p:cNvPr[^>]*name="' + escapedName + '"[^>]*/>(?:(?!<p:sp>).)*?</p:sp>)', 's');
   const match = xml.match(shapeRe);
   if (!match) return xml;
   const lines = String(value ?? '').replace(/\r\n?/g, '\n').split('\n');
   let firstText = true;
   let replaced = false;
-  const shape = match[1].replace(/<a:t>[\s\S]*?<\/a:t>/g, () => {
+  let shape = match[1].replace(/<a:t>[\s\S]*?<\/a:t>/g, () => {
     if (!firstText) return '';
     firstText = false;
     replaced = true;
@@ -22,7 +34,9 @@ function replaceShapeText(xml, shapeName, value) {
     ).join('');
     return '<a:t>' + xmlEscape(lines[0] ?? '') + '</a:t>' + breaks;
   });
-  return replaced ? xml.replace(match[1], shape) : xml;
+  if (!replaced) return xml;
+  shape = applyShrinkToFit(shape);
+  return xml.replace(match[1], shape);
 }
 
 function replaceSlideTexts(zip, slideNo, mapping) {
@@ -39,4 +53,4 @@ function replaceSlideTexts(zip, slideNo, mapping) {
   zip.updateFile(entry, Buffer.from(xml, 'utf8'));
 }
 
-export { replaceShapeText, replaceSlideTexts };
+export { applyShrinkToFit, replaceShapeText, replaceSlideTexts };
