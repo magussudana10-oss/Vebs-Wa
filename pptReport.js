@@ -205,7 +205,7 @@ function appendPresentationSlide(zip, sourceSlide, newSlide, relId, slideId) {
 
 export function ensureEightSlides(zip) {
   appendPresentationSlide(zip, 5, 7, 'rIdPpt7', 300);
-  appendPresentationSlide(zip, 6, 8, 'rIdPpt8', 301);
+  appendPresentationSlide(zip, 1, 8, 'rIdPpt8', 301);
 }
 
 export async function createPptReport({ snapshots } = {}) {
@@ -254,32 +254,22 @@ GROWTH: ${pct(disb.summary.achievementPct)} • GAP ${idr(disb.summary.remaining
 QUALITY: CURRENT ${pct(num(current.summary.paidRate)*100)} / 98,6%
 RECOVERY: DPD ${insight.worstBucket.key} • RR ${pct(insight.worstBucket.rr)}
 KEPUTUSAN: RECOVERY + GAP CLOSURE`,
-    'TextBox 9': `01  Area Head: tetapkan target mingguan per area untuk menutup gap pencairan ${idr(disb.summary.remaining)}; review realisasi dan pipeline tervalidasi.
+    'TextBox 9': `01  Area Head + Business: tetapkan target mingguan per area untuk menutup gap pencairan ${idr(disb.summary.remaining)}; review realisasi dan pipeline tervalidasi.
 02  Collection: susun daftar prioritas NOA untuk perbaikan Current dan bucket DPD ${insight.worstBucket.key}; setiap account memiliki PIC, nominal komitmen, dan tanggal janji bayar.
-03  Regional: lakukan review lintas fungsi setiap minggu. Eskalasi jika target mingguan meleset; ukur hasil dari pencairan aktual, Current, serta NOA yang tidak roll-forward.`,
+03  Regional: lakukan review lintas fungsi setiap minggu. Eskalasi jika target mingguan meleset; ukur pencairan aktual, Current, dan NOA yang tidak roll-forward.`,
     'TextBox 10': `JAWA TIMUR 5  •  08/08  •  ${dateLabel}`,
-    'TextBox 18': `Achievement disbursement ${pct(disb.summary.achievementPct)}`,
-    'TextBox 23': `Current ${pct(num(current.summary.paidRate)*100)} • target 98,6%`,
-    'TextBox 28': `Gap disbursement ${idr(disb.summary.remaining)}`,
-    'TextBox 33': `Recovery prioritas DPD ${insight.worstBucket.key}`,
-    'TextBox 49': 'P1: Tutup gap pencairan',
-    'TextBox 51': safe(insight.bottom?.name || 'Area achievement terendah'),
-    'TextBox 53': 'Area Head + Business',
-    'TextBox 55': idr(disb.summary.remaining),
-    'TextBox 57': 'Target mingguan',
-    'TextBox 59': 'Prioritas',
-    'TextBox 61': 'P2: Perbaiki Current',
-    'TextBox 63': safe(insight.focusArea),
-    'TextBox 65': 'Area Head + Collection',
-    'TextBox 67': `Gap ${pct(TARGETS.current - num(current.summary.paidRate)*100)}`,
-    'TextBox 69': 'Review mingguan',
-    'TextBox 71': 'Prioritas',
-    'TextBox 73': `P3: Recovery DPD ${insight.worstBucket.key}`,
-    'TextBox 75': safe(insight.focusArea),
-    'TextBox 77': 'Collection',
-    'TextBox 79': `RR ${pct(insight.worstBucket.rr)} vs target ${pct(insight.worstBucket.target)}`,
-    'TextBox 81': 'Monitoring mingguan',
-    'TextBox 83': 'Prioritas'
+    'TextBox 18': `Actual cair ${idr(disb.summary.realization)} | Achievement ${pct(disb.summary.achievementPct)}`,
+    'TextBox 23': `Current ${pct(num(current.summary.paidRate)*100)} • DPD 1–30 ${pct(pq.summary[0]['1-30'].rr)}`,
+    'TextBox 28': `Target ${idr(disb.summary.target)} • Gap ${idr(disb.summary.remaining)}`,
+    'TextBox 33': `Keputusan utama: tutup gap pencairan dan perbaiki kualitas repayment`,
+    'TextBox 42': `P1 • Tutup gap • ${pct(disb.summary.achievementPct)}`,
+    'TextBox 45': `P2 • Perbaiki Current • ${pct(num(current.summary.paidRate)*100)}`,
+    'TextBox 48': `P3 • Recovery DPD ${insight.worstBucket.key}`,
+    'TextBox 51': `PIC: Area Head, Business, Collection • Review mingguan • Eskalasi bila target meleset`,
+    'TextBox 57': safe(insight.bottom?.name || 'Area achievement terendah'),
+    'TextBox 58': idr(disb.summary.remaining),
+    'TextBox 63': `DPD ${insight.worstBucket.key} • ${safe(insight.focusArea)}`,
+    'TextBox 64': pct(insight.worstBucket.rr)
   };
   for (let slide = 1; slide <= 8; slide++) replaceSlideTexts(zip, slide, maps[slide] || {});
   const buffer = zip.toBuffer();
