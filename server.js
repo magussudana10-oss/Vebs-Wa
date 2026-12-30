@@ -1213,56 +1213,54 @@ function normalizeJid(value) {
 }
 async function isOwnerMessage(message, sender) {
   if (!MAGUS_OWNER_JID) return false;
-
   const configuredOwner = normalizeJid(MAGUS_OWNER_JID);
   if (!configuredOwner) return false;
-
-  // WhatsApp may expose both LID and phone-number identities on message metadata.
-  // Compare only explicit authenticated message JIDs; never infer identity from names.
   const key = message?.key || {};
   const candidates = [
-    sender,
-    key.senderPn,
-    message?.senderPn,
-    key.participant,
-    key.participantAlt,
-    key.remoteJid,
-    key.remoteJidAlt
+    sender, key.senderPn, message?.senderPn, key.participant,
+    key.participantAlt, key.remoteJid, key.remoteJidAlt
   ].map(normalizeJid).filter(Boolean);
-
   if (candidates.includes(configuredOwner)) {
     console.info("[OWNER AUTH] /ppt authorized; exact message identity matched.");
     return true;
   }
-
-  // Resolve LID/PN only through Baileys' authenticated mapping when available.
-  const lidMapping = sock?.signalRepository?.lidMapping;
-  if (!lidMapping) {
-    console.warn("[OWNER AUTH] Owner check denied; no exact PN match and authenticated PN/LID mapping unavailable.");
-    return false;
-  }
-
   const mappedCandidates = new Set(candidates);
-  const mapMethods = [
-    ["getPNForLID", "@lid"],
-    ["getLIDForPN", "@s.whatsapp.net"]
-  ];
-
-  for (const [method, suffix] of mapMethods) {
-    if (typeof lidMapping[method] !== "function") continue;
-    const sources = [...mappedCandidates].filter(value => value.endsWith(suffix));
-    for (const source of sources) {
-      try {
-        const mapped = normalizeJid(await lidMapping[method](source));
-        if (mapped) mappedCandidates.add(mapped);
-      } catch (error) {
-        console.warn("[OWNER AUTH] Authenticated PN/LID lookup failed:", error?.message || String(error));
+  const lidMapping = sock?.signalRepository?.lidMapping;
+  if (lidMapping) {
+    const mapMethods = [["getPNForLID", "@lid"], ["getLIDForPN", "@s.whatsapp.net"]];
+    for (const [method, suffix] of mapMethods) {
+      if (typeof lidMapping[method] !== "function") continue;
+      const sources = [...mappedCandidates].filter(value => value.endsWith(suffix));
+      for (const source of sources) {
+        try {
+          const mapped = normalizeJid(await lidMapping[method](source));
+          if (mapped) mappedCandidates.add(mapped);
+        } catch (error) {
+          console.warn("[OWNER AUTH] Authenticated PN/LID lookup failed:", error?.message || String(error));
+        }
       }
     }
   }
-
+  // If Baileys has no in-memory LID map, use WhatsApp's live group roster.
+  // Accept phoneNumber only when attached to this exact message participant JID.
+  const remoteJid = normalizeJid(key.remoteJid);
+  const participantJid = normalizeJid(key.participant || sender);
+  if (remoteJid.endsWith("@g.us") && participantJid.endsWith("@lid") && typeof sock?.groupMetadata === "function") {
+    try {
+      const metadata = await sock.groupMetadata(remoteJid);
+      const participant = (metadata?.participants || []).find(item =>
+        normalizeJid(item?.id) === participantJid || normalizeJid(item?.lid) === participantJid
+      );
+      const verifiedPhone = normalizeJid(participant?.phoneNumber || participant?.jid);
+      if (verifiedPhone && verifiedPhone.endsWith("@s.whatsapp.net")) mappedCandidates.add(verifiedPhone);
+    } catch (error) {
+      console.warn("[OWNER AUTH] Group participant identity lookup failed:", error?.message || String(error));
+    }
+  }
   const allowed = mappedCandidates.has(configuredOwner);
-  console.info(`[OWNER AUTH] /ppt ${allowed ? "authorized" : "denied"}; identityFields=${candidates.length}; authenticatedMappings=${mappedCandidates.size - candidates.length}.`);
+  console.info("[OWNER AUTH] /ppt " + (allowed ? "authorized" : "denied") +
+    "; identityFields=" + candidates.length +
+    "; authenticatedMappings=" + (mappedCandidates.size - candidates.length) + ".");
   return allowed;
 }
 // Resolve the sender profile name from WhatsApp metadata; never use it for owner authorization.
