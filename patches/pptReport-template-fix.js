@@ -20,11 +20,11 @@ function applyShrinkToFit(shapeXml) {
 function capMetricFontSize(shapeXml, value) {
   const text = String(value ?? '').trim();
   // Cap only KPI value boxes; keep headings and explanatory copy unchanged.
-  const isMetric = /(?:Rp\\s*)?[0-9][0-9.,]*(?:\\s*(?:%|NOA|baris|at risk))?/i.test(text)
+  const isMetric = /(?:Rp\s*)?[0-9][0-9.,]*(?:\s*(?:%|NOA|baris|at risk))?/i.test(text)
     && !/[A-Za-z]{4,}/.test(text.replace(/NOA|baris|at risk/gi, ''));
   if (!isMetric) return shapeXml;
   const maxSize = text.length > 18 ? 1600 : 1800;
-  return shapeXml.replace(/<(a:rPr|a:defRPr|a:endParaRPr)\\b([^>]*?)\\bsz="(\\d+)"/g,
+  return shapeXml.replace(/<(a:rPr|a:defRPr|a:endParaRPr)\b([^>]*?)\bsz="(\d+)"/g,
     (match, tag, attrs, size) => Number(size) > maxSize ? '<' + tag + attrs + 'sz="' + maxSize + '"' : match);
 }
 function replaceShapeText(xml, shapeName, value) {
