@@ -378,6 +378,13 @@ async function postJson(url, payload, token) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     try {
+      // Temporary safe auth diagnostic: never log the raw API token.
+      console.log("[DPD90 AUTH OUTBOUND] " + JSON.stringify({
+        action: String(payload?.action || ""),
+        tokenExists: Boolean(token),
+        tokenLength: String(token || "").length,
+        tokenHash: token ? sha256(String(token)) : ""
+      }));
       const response = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json", "Accept": "application/json" },
