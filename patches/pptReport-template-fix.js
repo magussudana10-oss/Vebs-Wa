@@ -23,11 +23,11 @@ function capMetricFontSize(shapeXml, value) {
   const isMetric = /(?:Rp\s*)?[0-9][0-9.,]*(?:\s*(?:%|NOA|baris|at risk))?/i.test(text)
     && !/[A-Za-z]{4,}/.test(text.replace(/NOA|baris|at risk/gi, ''));
   if (!isMetric) return shapeXml;
-  const maxSize = text.length > 18 ? 1600 : 1800;
+  const maxSize = text.length > 28 ? 1400 : text.length > 18 ? 1600 : 1800;
   return shapeXml.replace(/<(a:rPr|a:defRPr|a:endParaRPr)\b([^>]*?)\bsz="(\d+)"/g,
     (match, tag, attrs, size) => Number(size) > maxSize ? '<' + tag + attrs + 'sz="' + maxSize + '"' : match);
 }
-function replaceShapeText(xml, shapeName, value) {
+function textLength(value) { return String(value ?? '').replace(/\\s+/g, ' ').trim().length; }\n\nfunction replaceShapeText(xml, shapeName, value) {
   const escapedName = String(shapeName).replace(/[.*+?^$\{\}()|[\]\\]/g, '\\$&');
   const shapeRe = new RegExp('(<p:sp>(?:(?!<p:sp>).)*?<p:cNvPr[^>]*name="' + escapedName + '"[^>]*/>(?:(?!<p:sp>).)*?</p:sp>)', 's');
   const match = xml.match(shapeRe);
@@ -47,6 +47,14 @@ function replaceShapeText(xml, shapeName, value) {
   if (!replaced) return xml;
   shape = applyShrinkToFit(shape);
   shape = capMetricFontSize(shape, value);
+  // Long management copy must never inherit oversized template typography.
+  const lineCount = lines.length;
+  const charCount = textLength(value);
+  const copyCap = lineCount >= 5 || charCount > 260 ? 950 : lineCount >= 3 || charCount > 150 ? 1100 : charCount > 90 ? 1300 : 1800;
+  if (copyCap < 1800) {
+    shape = shape.replace(/<(a:rPr|a:defRPr|a:endParaRPr)\\b([^>]*?)\\bsz=\"(\\d+)\"/g,
+      (match, tag, attrs, size) => Number(size) > copyCap ? '<' + tag + attrs + 'sz=\"' + copyCap + '\"' : match);
+  }
   return xml.replace(match[1], shape);
 }
 
