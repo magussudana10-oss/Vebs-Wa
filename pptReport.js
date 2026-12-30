@@ -12,7 +12,8 @@ const CONFIG = {
   disbUrl: process.env.PPT_DISB_API_URL || '',
   disbToken: process.env.PPT_DISB_API_TOKEN || '',
   templatePath: process.env.PPT_TEMPLATE_PATH || path.join(process.cwd(), 'templates', 'Performance_Review_Jatim5_Executive_Summary_Style.pptx'),
-  timeoutMs: Math.max(10000, Number(process.env.PPT_API_TIMEOUT_MS || 45000)),
+  // Dashboard snapshot APIs may process large regional datasets; allow a longer bounded window.
+  timeoutMs: Math.max(15000, Number(process.env.PPT_API_TIMEOUT_MS || 90000)),
   maxAgeMs: Math.max(5 * 60 * 1000, Number(process.env.PPT_API_MAX_AGE_MS || 24 * 60 * 60 * 1000))
 };
 
@@ -24,6 +25,7 @@ const safe = value => String(value ?? '-').replace(/[\r\n]+/g, ' ').slice(0, 180
 
 async function postSnapshot(url, token, action, label) {
   if (!url || !token) throw new Error(`${label}: URL atau token API belum dikonfigurasi di Railway.`);
+  const startedAt = Date.now();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), CONFIG.timeoutMs);
   try {
@@ -34,7 +36,7 @@ async function postSnapshot(url, token, action, label) {
       signal: controller.signal,
       redirect: 'follow'
     });
-    if (!response.ok) throw new Error(`${label}: HTTP ${response.status}.`);
+    if (!response.ok) throw new Error(`${label}: HTTP ${response.status} setelah ${Date.now() - startedAt} ms.`);
     const payload = await response.json();
     if (!payload || payload.success !== true) throw new Error(`${label}: ${safe(payload?.message || payload?.error || 'API tidak mengembalikan success=true')}`);
     if (String(payload.regional || '').trim().toLowerCase() !== 'jawa timur 5') throw new Error(`${label}: cakupan regional bukan Jawa Timur 5.`);
@@ -46,9 +48,10 @@ async function postSnapshot(url, token, action, label) {
       throw new Error(`${label}: snapshot API berusia ${ageHours} jam; batas maksimum ${Math.round(CONFIG.maxAgeMs / 3600000)} jam. Perbarui snapshot pada sumber API lalu coba /ppt kembali.`);
     }
     if (ageMs < -5 * 60 * 1000) throw new Error(`${label}: generatedAt berada di masa depan; periksa jam atau timestamp pada sumber API.`);
+    console.log(`[PPT API] ${label} berhasil dalam ${Date.now() - startedAt} ms; rows=${num(payload.dataValidation?.totalRows || payload.dataValidation?.totalData || payload.sourceStatus?.actualRows)}.`);
     return payload;
   } catch (error) {
-    if (error.name === 'AbortError') throw new Error(`${label}: timeout saat mengambil data.`);
+    if (error.name === 'AbortError') throw new Error(`${label}: timeout setelah ${CONFIG.timeoutMs} ms saat mengambil data.`);
     throw error;
   } finally {
     clearTimeout(timer);
