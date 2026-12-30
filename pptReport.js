@@ -231,21 +231,21 @@ CURRENT GAP
 ${pct(TARGETS.current - num(current.summary.paidRate)*100)} di bawah target 98,6%
 BUCKET PRIORITAS
 DPD ${insight.worstBucket.key} • RR ${pct(insight.worstBucket.rr)} vs target ${pct(insight.worstBucket.target)}`,
-    'TextBox 9': `01  Kesenjangan pertumbuhan: realisasi masih menyisakan ${idr(disb.summary.remaining)} dari target regional. Area dengan achievement terendah adalah ${safe(insight.bottom?.name || 'belum teridentifikasi')}; validasi penyebab terhadap pipeline dan kapasitas eksekusi sebelum menetapkan koreksi.
+    'TextBox 9': `01  Kesenjangan pertumbuhan: realisasi masih menyisakan ${idr(disb.summary.remaining)} dari target regional. Area dengan achievement terendah adalah ${safe(insight.bottom?.name || 'belum teridentifikasi')}; validasi penyebab terhadap pipeline dan kapasitas eksekusi.
 02  Kesenjangan kualitas: Current ${pct(num(current.summary.paidRate)*100)} dibanding target 98,6%, selisih ${pct(TARGETS.current - num(current.summary.paidRate)*100)}. Perlu pemilahan overdue dan follow-up berdasarkan aging.
-03  Risiko roll-forward: bucket DPD ${insight.worstBucket.key} memiliki posisi RR ${pct(insight.worstBucket.rr)} terhadap target ${pct(insight.worstBucket.target)}. Prioritaskan daftar NOA dan komitmen bayar; data historis belum tersedia untuk memastikan tren.`,
+03  Risiko roll-forward: bucket DPD ${insight.worstBucket.key} memiliki RR ${pct(insight.worstBucket.rr)} terhadap target ${pct(insight.worstBucket.target)}. Prioritaskan daftar NOA dan komitmen bayar; tren historis belum tersedia.`,
     'TextBox 10': `JAWA TIMUR 5  •  07/08  •  ${dateLabel}`,
-    'TextBox 21': `DISBURSEMENT ${pct(disb.summary.achievementPct)}`,
-    'TextBox 23': `CURRENT ${pct(num(current.summary.paidRate)*100)} / 98,6%`,
-    'TextBox 24': `DPD 1–30 ${pct(pq.summary[0]['1-30'].rr)} / 59%`,
-    'TextBox 25': `DPD 31–60 ${pct(pq.summary[0]['31-60'].rr)} / 25%`,
-    'TextBox 37': 'IMPLIKASI BISNIS',
-    'TextBox 39': 'Pertumbuhan penyaluran harus diimbangi kualitas pembayaran. Gap Current memperbesar risiko perpindahan account ke bucket berikutnya bila early collection terlambat.',
-    'TextBox 41': 'Batas analisis: snapshot tidak menyediakan tren 4 minggu, pipeline per point, maupun rincian penyebab keterlambatan. Hindari menyimpulkan tren atau akar penyebab tanpa data pendukung.',
-    'TextBox 43': 'FOKUS TERPADU',
-    'TextBox 45': `Prioritas validasi: ${safe(insight.focusArea)}`,
-    'TextBox 48': `Regional mencatat achievement disbursement ${pct(disb.summary.achievementPct)} dan Current ${pct(num(current.summary.paidRate)*100)}. Kedua gap harus ditangani paralel, dengan pengawasan bucket DPD ${insight.worstBucket.key}.`,
-    'TextBox 51': 'Review mingguan lintas Business dan Collection: ukur tambahan pencairan, perbaikan Current, dan NOA yang berhasil dicegah roll-forward.'
+    'TextBox 16': `DPD 31–60 RR ${pct(pq.summary[0]['31-60'].rr)}`,
+    'TextBox 20': `DPD 61–90 RR ${pct(pq.summary[0]['61-90'].rr)}`,
+    'TextBox 24': `${num(pq.summary[0]['31-60'].noa + pq.summary[0]['61-90'].noa).toLocaleString('id-ID')} NOA at risk`,
+    'TextBox 33': 'IMPLIKASI BISNIS',
+    'TextBox 35': 'Pertumbuhan penyaluran harus diimbangi kualitas pembayaran dan pencegahan roll-forward.',
+    'TextBox 37': 'BATAS ANALISIS',
+    'TextBox 39': 'Snapshot tidak menyediakan tren 4 minggu, pipeline per point, atau rincian penyebab keterlambatan. Jangan menyimpulkan akar penyebab tanpa data pendukung.',
+    'TextBox 40': 'FOKUS TERPADU',
+    'TextBox 44': `Prioritas validasi: ${safe(insight.focusArea)}`,
+    'TextBox 46': `Regional: achievement disbursement ${pct(disb.summary.achievementPct)}; Current ${pct(num(current.summary.paidRate)*100)}; fokus recovery DPD ${insight.worstBucket.key}.`,
+    'TextBox 55': 'Review mingguan lintas Business dan Collection: ukur pencairan tambahan, perbaikan Current, dan NOA yang dicegah roll-forward.'
   };
   maps[8] = {
     'TextBox 6': `MANAGEMENT DECISION
