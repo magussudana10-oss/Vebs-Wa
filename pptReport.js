@@ -203,7 +203,7 @@ function appendPresentationSlide(zip, sourceSlide, newSlide, relId, slideId) {
   zip.updateFile('[Content_Types].xml', Buffer.from(contentTypes, 'utf8'));
 }
 
-function ensureEightSlides(zip) {
+export function ensureEightSlides(zip) {
   appendPresentationSlide(zip, 3, 7, 'rIdPpt7', 300);
   appendPresentationSlide(zip, 6, 8, 'rIdPpt8', 301);
 }
