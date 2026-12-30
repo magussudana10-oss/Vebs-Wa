@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import AdmZip from 'adm-zip';
-import { ensureEightSlides } from '../pptReport.js';
+import { ensureEightSlides, createPptReport } from '../pptReport.js';
 
 const templatePath = new URL('../templates/Performance_Review_Jatim5_Executive_Summary_Style.pptx', import.meta.url);
 
@@ -30,4 +30,46 @@ test('template expands to eight structurally linked slides', () => {
   const reopened = new AdmZip(output);
   assert.ok(reopened.getEntry('ppt/presentation.xml'), 'generated PPTX can be reopened');
   assert.ok(reopened.getEntry('ppt/slides/slide8.xml'), 'generated PPTX retains slide 8');
+});
+
+test('full report generator writes a readable eight-slide PPTX from snapshots', async () => {
+  const snapshots = {
+    current: {
+      dataValidation: { totalRows: 100 },
+      summary: { targetPaidRate: 0.986, totalLoan: 1000, paid: 800, notPaid: 200, paidRate: 0.8 }
+    },
+    pq: {
+      dataValidation: { totalData: 100 },
+      targets: { '1-30': 0.59, '31-60': 0.25, '61-90': 0.07 },
+      summary: [{
+        '1-30': { rr: 0.5, gap: 9, noa: 100 },
+        '31-60': { rr: 0.2, gap: 5, noa: 50 },
+        '61-90': { rr: 0.04, gap: 3, noa: 20 }
+      }],
+      areas: []
+    },
+    disb: {
+      monthKey: '2026-12',
+      sourceStatus: { actualRows: 100 },
+      summary: { target: 100000000, realization: 75000000, achievementPct: 75, remaining: 25000000 },
+      areas: [
+        { name: 'Area Alpha', achievementPct: 80, remaining: 10000000 },
+        { name: 'Area Beta', achievementPct: 60, remaining: 15000000 }
+      ]
+    }
+  };
+  const report = await createPptReport({ snapshots });
+  try {
+    assert.ok(fs.existsSync(report.outputPath), 'generator writes output file');
+    const generated = new AdmZip(fs.readFileSync(report.outputPath));
+    const presentation = generated.readAsText('ppt/presentation.xml');
+    assert.equal([...presentation.matchAll(/<p:sldId\\b/g)].length, 8);
+    for (let n = 1; n <= 8; n++) {
+      const xml = generated.readAsText(`ppt/slides/slide${n}.xml`);
+      assert.ok(xml && /<a:t>/.test(xml), `slide ${n} has readable text content`);
+    }
+    assert.equal(report.monthKey, '2026-12');
+  } finally {
+    fs.rmSync(report.outputPath, { force: true });
+  }
 });
