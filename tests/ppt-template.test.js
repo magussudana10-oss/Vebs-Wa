@@ -63,7 +63,7 @@ test('full report generator writes a readable eight-slide PPTX from snapshots', 
     assert.ok(fs.existsSync(report.outputPath), 'generator writes output file');
     const generated = new AdmZip(fs.readFileSync(report.outputPath));
     const presentation = generated.readAsText('ppt/presentation.xml');
-    assert.equal([...presentation.matchAll(/<p:sldId\\b/g)].length, 8);
+    assert.equal([...presentation.matchAll(/<p:sldId\b/g)].length, 8);
     for (let n = 1; n <= 8; n++) {
       const xml = generated.readAsText(`ppt/slides/slide${n}.xml`);
       assert.ok(xml && /<a:t>/.test(xml), `slide ${n} has readable text content`);
