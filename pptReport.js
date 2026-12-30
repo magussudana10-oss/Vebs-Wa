@@ -208,12 +208,15 @@ export function ensureEightSlides(zip) {
   appendPresentationSlide(zip, 6, 8, 'rIdPpt8', 301);
 }
 
-export async function createPptReport() {
-  const [current, pq, disb] = await Promise.all([
-    postSnapshot(CONFIG.currentUrl, CONFIG.currentToken, 'getCurrentSnapshot', 'Current / Loan Paid'),
-    postSnapshot(CONFIG.pqUrl, CONFIG.pqToken, 'getPortfolioQualitySnapshot', 'Portfolio Quality'),
-    postSnapshot(CONFIG.disbUrl, CONFIG.disbToken, 'getDashboardSnapshot', 'Disbursement')
-  ]);
+export async function createPptReport({ snapshots } = {}) {
+  const [current, pq, disb] = snapshots
+    ? [snapshots.current, snapshots.pq, snapshots.disb]
+    : await Promise.all([
+        postSnapshot(CONFIG.currentUrl, CONFIG.currentToken, 'getCurrentSnapshot', 'Current / Loan Paid'),
+        postSnapshot(CONFIG.pqUrl, CONFIG.pqToken, 'getPortfolioQualitySnapshot', 'Portfolio Quality'),
+        postSnapshot(CONFIG.disbUrl, CONFIG.disbToken, 'getDashboardSnapshot', 'Disbursement')
+      ]);
+  if (!current || !pq || !disb) throw new Error('PPT: ketiga snapshot wajib tersedia.');
   validateCurrent(current); validatePQ(pq); validateDisb(disb);
   const insight = makeInsights(disb, pq);
   await fs.access(CONFIG.templatePath);
