@@ -40,7 +40,12 @@ async function postSnapshot(url, token, action, label) {
     if (String(payload.regional || '').trim().toLowerCase() !== 'jawa timur 5') throw new Error(`${label}: cakupan regional bukan Jawa Timur 5.`);
     const stamp = Date.parse(payload.generatedAt || '');
     if (!Number.isFinite(stamp)) throw new Error(`${label}: timestamp generatedAt tidak valid.`);
-    if (Date.now() - stamp > CONFIG.maxAgeMs || stamp - Date.now() > 5 * 60 * 1000) throw new Error(`${label}: snapshot API melewati batas usia ${Math.round(CONFIG.maxAgeMs / 3600000)} jam.`);
+    const ageMs = Date.now() - stamp;
+    if (ageMs > CONFIG.maxAgeMs) {
+      const ageHours = Math.round(ageMs / 360000) / 10;
+      throw new Error(`${label}: snapshot API berusia ${ageHours} jam; batas maksimum ${Math.round(CONFIG.maxAgeMs / 3600000)} jam. Perbarui snapshot pada sumber API lalu coba /ppt kembali.`);
+    }
+    if (ageMs < -5 * 60 * 1000) throw new Error(`${label}: generatedAt berada di masa depan; periksa jam atau timestamp pada sumber API.`);
     return payload;
   } catch (error) {
     if (error.name === 'AbortError') throw new Error(`${label}: timeout saat mengambil data.`);
