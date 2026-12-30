@@ -1204,15 +1204,14 @@ function getMentionedJids(message) {
 function normalizeJid(value) {
   return String(value || "").trim().toLowerCase().replace(/:\\d+(?=@)/, "");
 }
-function isOwnerMessage(message, sender) {
+async function isOwnerMessage(message, sender) {
   if (!MAGUS_OWNER_JID) return false;
 
   const configuredOwner = normalizeJid(MAGUS_OWNER_JID);
   if (!configuredOwner) return false;
 
-  // Baileys can expose either the phone-number JID or the LID JID in groups.
-  // Only compare exact JIDs. If WhatsApp supplies a verified PN alternate,
-  // that alternate may be compared; never infer ownership from pushName/profile.
+  // Exact JIDs are trusted directly. PN/LID cross-resolution is accepted only
+  // through Baileys' authenticated signalRepository mapping (never profile names).
   const key = message?.key || {};
   const candidates = [
     sender,
@@ -1222,7 +1221,36 @@ function isOwnerMessage(message, sender) {
     key.remoteJidAlt
   ].map(normalizeJid).filter(Boolean);
 
-  return candidates.includes(configuredOwner);
+  if (candidates.includes(configuredOwner)) return true;
+
+  const lidMapping = sock?.signalRepository?.lidMapping;
+  if (!lidMapping) {
+    console.warn("[OWNER AUTH] Owner check denied; authenticated PN/LID mapping unavailable.");
+    return false;
+  }
+
+  const mappedCandidates = new Set(candidates);
+  const mapMethods = [
+    ["getPNForLID", "@lid"],
+    ["getLIDForPN", "@s.whatsapp.net"]
+  ];
+
+  for (const [method, suffix] of mapMethods) {
+    if (typeof lidMapping[method] !== "function") continue;
+    const sources = [...mappedCandidates].filter(value => value.endsWith(suffix));
+    for (const source of sources) {
+      try {
+        const mapped = normalizeJid(await lidMapping[method](source));
+        if (mapped) mappedCandidates.add(mapped);
+      } catch (error) {
+        console.warn("[OWNER AUTH] Authenticated PN/LID lookup unavailable:", error?.message || String(error));
+      }
+    }
+  }
+
+  const allowed = mappedCandidates.has(configuredOwner);
+  console.info(`[OWNER AUTH] /ppt ${allowed ? "authorized" : "denied"}; candidates=${candidates.length}; authenticatedMappings=${mappedCandidates.size - candidates.length}; configuredDomain=${configuredOwner.split("@")[1] || "invalid"}.`);
+  return allowed;
 }
 // Resolve the sender profile name from WhatsApp metadata; never use it for owner authorization.
 function getWhatsAppSenderName(message, sender) {
@@ -1951,7 +1979,7 @@ async function handleMessage(message) {
   const genericDocument = getSupportedDocument(mediaMessage);
   const videoInfo = getVideoDocument(mediaMessage);
   const actualMention = isGroup && isActualBotMention(message);
-  const ownerMessage = isOwnerMessage(message, sender);
+  const ownerMessage = await isOwnerMessage(message, sender);
   // Compute group trigger before any command branch that reads it.
   const groupCall = isGroup && (actualMention || GROUP_TRIGGER_REGEX.test(text));
 
