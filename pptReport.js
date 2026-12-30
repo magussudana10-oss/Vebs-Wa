@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import AdmZip from 'adm-zip';
+import { replaceSlideTexts } from './patches/pptReport-template-fix.js';
 
 const CONFIG = {
   currentUrl: process.env.PPT_CURRENT_API_URL || '',
@@ -86,33 +87,6 @@ function makeInsights(disb, pq) {
     `Prioritaskan recovery DPD ${worstBucket.key} dan pantau gap ${num(worstBucket.gap).toLocaleString('id-ID')} NOA.`
   ];
   return { best, bottom, worstBucket, focusArea, actions };
-}
-
-function xmlEscape(value) {
-  return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
-function replaceShapeText(xml, shapeName, text) {
-  const escapedName = shapeName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const shapeRe = new RegExp(`(<p:sp>(?:(?!<p:sp>).)*?<p:cNvPr[^>]*name="${escapedName}"[^>]*/>(?:(?!<p:sp>).)*?</p:sp>)`, 's');
-  const match = xml.match(shapeRe);
-  if (!match) return xml;
-  let shape = match[1];
-  const nodes = [...shape.matchAll(/<a:t>([\s\S]*?)<\/a:t>/g)];
-  if (!nodes.length) return xml;
-  const replacement = xmlEscape(text);
-  let index = 0;
-  shape = shape.replace(/<a:t>[\s\S]*?<\/a:t>/g, () => {
-    const value = index++ === 0 ? replacement : '';
-    return `<a:t>${value}</a:t>`;
-  });
-  return xml.replace(match[1], shape);
-}
-function replaceSlideTexts(zip, slideNo, mapping) {
-  const entry = `ppt/slides/slide${slideNo}.xml`;
-  let xml = zip.readAsText(entry);
-  if (!xml) throw new Error(`Template PPT: ${entry} tidak ditemukan.`);
-  for (const [shape, value] of Object.entries(mapping)) xml = replaceShapeText(xml, shape, value);
-  zip.updateFile(entry, Buffer.from(xml, 'utf8'));
 }
 
 function buildTextMap(current, pq, disb, insight, dateLabel) {
