@@ -174,7 +174,7 @@ function appendPresentationSlide(zip, sourceSlide, newSlide, relId, slideId) {
   let sourceRels = zip.readAsText(`ppt/slides/_rels/slide${sourceSlide}.xml.rels`);
   if (!sourceXml || !sourceRels) throw new Error(`Template PPT: sumber slide ${sourceSlide} atau relasinya tidak ditemukan.`);
   // A duplicated slide must not point at the source slide's notes part.
-  sourceRels = sourceRels.replace(/<Relationship\\b(?=[^>]*Type="[^"]*\/notesSlide")[^>]*\\/>/g, '');
+  sourceRels = sourceRels.replace(/<Relationship\b(?=[^>]*Type="[^"]*\/notesSlide")[^>]*\/>/g, '');
   const slidePath = `ppt/slides/slide${newSlide}.xml`;
   const relPath = `ppt/slides/_rels/slide${newSlide}.xml.rels`;
   if (zip.getEntry(slidePath)) throw new Error(`Template PPT: ${slidePath} sudah ada; proses dihentikan untuk mencegah duplikasi.`);
