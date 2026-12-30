@@ -208,13 +208,12 @@ const MESSAGE_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 
 // Model fallback otomatis: jika model utama overload/503, VEBS mencoba model stabil lain.
 // Urutannya bisa disesuaikan melalui GEMINI_MODEL dan GEMINI_FALLBACK_MODEL di Railway.
-function getGeminiModels() {
-  const candidates = [
-    GEMINI_MODEL,
-    GEMINI_FALLBACK_MODEL,
-    "gemini-3.6-flash",
-    "gemini-3.5-flash-lite"
-  ];
+function getGeminiModels(options = {}) {
+  // Chat ringan prioritizes the responsive lite fallback after the primary model.
+  // Deep analysis keeps the existing configured fallback order and quality path.
+  const candidates = options.lightningMode
+    ? [GEMINI_MODEL, "gemini-3.5-flash-lite", GEMINI_FALLBACK_MODEL, "gemini-3.6-flash"]
+    : [GEMINI_MODEL, GEMINI_FALLBACK_MODEL, "gemini-3.6-flash", "gemini-3.5-flash-lite"];
   return [...new Set(candidates.filter(Boolean))];
 }
 
@@ -950,7 +949,7 @@ ${ADVANCED_INTELLIGENCE_LAYER}
 async function askGemini(historyKey, userText, isGroup, options = {}) {
   const history = histories.get(historyKey) || [];
   const contents = [...history, { role: "user", parts: [{ text: userText }] }];
-  const models = getGeminiModels();
+  const models = getGeminiModels(options);
   let lastError;
 
   for (let index = 0; index < models.length; index++) {
