@@ -43,7 +43,7 @@ test('createPptReport generates a readable eight-slide PPTX from validated snaps
     const result = await createPptReport();
     const zip = new AdmZip(result.buffer);
     const presentation = zip.readAsText('ppt/presentation.xml');
-    assert.equal([...presentation.matchAll(/<p:sldId\\b/g)].length, 8);
+    assert.equal([...presentation.matchAll(/<p:sldId\b/g)].length, 8);
     for (let n = 1; n <= 8; n++) assert.ok(zip.getEntry(`ppt/slides/slide${n}.xml`), `slide ${n} exists`);
     assert.equal(result.monthKey, '2026-12');
     assert.ok((await fs.stat(result.outputPath)).size > 0);
