@@ -168,6 +168,42 @@ function buildTextMap(current, pq, disb, insight, dateLabel) {
   };
 }
 
+
+function appendPresentationSlide(zip, sourceSlide, newSlide, relId, slideId) {
+  const sourceXml = zip.readAsText(`ppt/slides/slide${sourceSlide}.xml`);
+  const sourceRels = zip.readAsText(`ppt/slides/_rels/slide${sourceSlide}.xml.rels`);
+  if (!sourceXml || !sourceRels) throw new Error(`Template PPT: sumber slide ${sourceSlide} atau relasinya tidak ditemukan.`);
+  const slidePath = `ppt/slides/slide${newSlide}.xml`;
+  const relPath = `ppt/slides/_rels/slide${newSlide}.xml.rels`;
+  if (zip.getEntry(slidePath)) throw new Error(`Template PPT: ${slidePath} sudah ada; proses dihentikan untuk mencegah duplikasi.`);
+  zip.addFile(slidePath, Buffer.from(sourceXml, 'utf8'));
+  zip.addFile(relPath, Buffer.from(sourceRels, 'utf8'));
+
+  let presentation = zip.readAsText('ppt/presentation.xml');
+  let presentationRels = zip.readAsText('ppt/_rels/presentation.xml.rels');
+  let contentTypes = zip.readAsText('[Content_Types].xml');
+  if (!presentation || !presentationRels || !contentTypes) throw new Error('Template PPT: struktur utama presentasi tidak lengkap.');
+  if (presentation.includes(`r:id="${relId}"`) || presentationRels.includes(`Id="${relId}"`)) throw new Error('Template PPT: relationship ID slide baru sudah digunakan.');
+  const ids = [...presentation.matchAll(/<p:sldId\b[^>]*\bid="(\d+)"/g)].map(x => Number(x[1]));
+  const nextId = Math.max(255, ...ids) + 1;
+  const sldListEnd = presentation.indexOf('</p:sldIdLst>');
+  if (sldListEnd < 0) throw new Error('Template PPT: p:sldIdLst tidak ditemukan.');
+  presentation = presentation.slice(0, sldListEnd) + `<p:sldId id="${slideId || nextId}" r:id="${relId}"/>` + presentation.slice(sldListEnd);
+  const relEnd = presentationRels.indexOf('</Relationships>');
+  if (relEnd < 0) throw new Error('Template PPT: Relationships tidak ditemukan.');
+  presentationRels = presentationRels.slice(0, relEnd) + `<Relationship Id="${relId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide${newSlide}.xml"/>` + presentationRels.slice(relEnd);
+  const override = `<Override PartName="/ppt/slides/slide${newSlide}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`;
+  if (!contentTypes.includes(`PartName="/ppt/slides/slide${newSlide}.xml"`)) contentTypes = contentTypes.replace('</Types>', override + '</Types>');
+  zip.updateFile('ppt/presentation.xml', Buffer.from(presentation, 'utf8'));
+  zip.updateFile('ppt/_rels/presentation.xml.rels', Buffer.from(presentationRels, 'utf8'));
+  zip.updateFile('[Content_Types].xml', Buffer.from(contentTypes, 'utf8'));
+}
+
+function ensureEightSlides(zip) {
+  appendPresentationSlide(zip, 3, 7, 'rIdPpt7', 300);
+  appendPresentationSlide(zip, 6, 8, 'rIdPpt8', 301);
+}
+
 export async function createPptReport() {
   const [current, pq, disb] = await Promise.all([
     postSnapshot(CONFIG.currentUrl, CONFIG.currentToken, 'getCurrentSnapshot', 'Current / Loan Paid'),
@@ -180,7 +216,52 @@ export async function createPptReport() {
   const zip = new AdmZip(CONFIG.templatePath);
   const dateLabel = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeZone: 'Asia/Jakarta' }).format(new Date());
   const maps = buildTextMap(current, pq, disb, insight, dateLabel);
-  for (let slide = 1; slide <= 6; slide++) replaceSlideTexts(zip, slide, maps[slide] || {});
+  ensureEightSlides(zip);
+  maps[7] = {
+    'TextBox 6': `INTEGRATED PERFORMANCE\nDisbursement ${pct(disb.summary.achievementPct)} • Current ${pct(num(current.summary.paidRate)*100)}\nQUALITY GAP\nCurrent vs target 98,6%: ${pct(num(current.summary.paidRate)*100 - TARGETS.current)}\nRECOVERY SIGNAL\nDPD ${insight.worstBucket.key} • RR ${pct(insight.worstBucket.rr)}`,
+    'TextBox 9': `01  Disbursement achievement ${pct(disb.summary.achievementPct)} dengan gap ${idr(disb.summary.remaining)}.\n02  Current ${pct(num(current.summary.paidRate)*100)} masih ${pct(TARGETS.current - num(current.summary.paidRate)*100)} di bawah target 98,6%.\n03  Sinkronkan agenda akuisisi dengan collection agar pertumbuhan tidak mengorbankan kualitas portofolio.`,
+    'TextBox 10': `JAWA TIMUR 5  •  07/08  •  ${dateLabel}`,
+    'TextBox 21': `DISBURSEMENT ${pct(disb.summary.achievementPct)}`,
+    'TextBox 23': `CURRENT ${pct(num(current.summary.paidRate)*100)} / 98,6%`,
+    'TextBox 25': `DPD 1–30 ${pct(pq.summary[0]['1-30'].rr)} / 59%`,
+    'TextBox 27': `DPD 31–60 ${pct(pq.summary[0]['31-60'].rr)} / 25%`,
+    'TextBox 29': `DPD 61–90 ${pct(pq.summary[0]['61-90'].rr)} / 7%`,
+    'TextBox 37': 'IMPLIKASI BISNIS',
+    'TextBox 39': 'Pertumbuhan disbursement perlu diimbangi percepatan pembayaran dan pencegahan roll-forward.',
+    'TextBox 41': 'Data tren historis tidak tersedia pada snapshot; analisis ini menggunakan posisi snapshot terbaru.',
+    'TextBox 43': 'FOKUS TERPADU',
+    'TextBox 45': `Area prioritas: ${safe(insight.focusArea)}`,
+    'TextBox 48': `Kesimpulan: capaian disbursement ${pct(disb.summary.achievementPct)}; kualitas Current belum mencapai target. Perlu intervensi lintas fungsi.`,
+    'TextBox 51': 'Hubungkan target penyaluran, repayment, dan recovery dalam satu review mingguan.'
+  };
+  maps[8] = {
+    'TextBox 6': `MANAGEMENT CONCLUSION\nDisbursement ${pct(disb.summary.achievementPct)}\nCURRENT ${pct(num(current.summary.paidRate)*100)} vs 98,6%\nPRIORITAS\n${safe(insight.focusArea)} • DPD ${insight.worstBucket.key}`,
+    'TextBox 9': `01  Area Head: susun recovery plan berbasis NOA dan komitmen bayar.\n02  Business: tutup gap disbursement ${idr(disb.summary.remaining)} tanpa menurunkan kualitas booking.\n03  Collection: fokus bucket DPD ${insight.worstBucket.key} dengan review mingguan.`,
+    'TextBox 10': `JAWA TIMUR 5  •  08/08  •  ${dateLabel}`,
+    'TextBox 18': `Achievement disbursement ${pct(disb.summary.achievementPct)}`,
+    'TextBox 23': `Current ${pct(num(current.summary.paidRate)*100)} • target 98,6%`,
+    'TextBox 28': `Gap disbursement ${idr(disb.summary.remaining)}`,
+    'TextBox 33': `Recovery prioritas DPD ${insight.worstBucket.key}`,
+    'TextBox 49': 'P1: Perbaiki Current',
+    'TextBox 51': safe(insight.focusArea),
+    'TextBox 53': 'Area Head + Collection',
+    'TextBox 55': `Gap Current ${pct(TARGETS.current - num(current.summary.paidRate)*100)}`,
+    'TextBox 57': 'Review mingguan',
+    'TextBox 59': 'Prioritas',
+    'TextBox 61': 'P2: Tutup gap disbursement',
+    'TextBox 63': safe(insight.bottom?.name || 'Area terendah'),
+    'TextBox 65': 'Area Head + Business',
+    'TextBox 67': idr(disb.summary.remaining),
+    'TextBox 69': 'Review mingguan',
+    'TextBox 71': 'Prioritas',
+    'TextBox 73': 'P3: Recovery DPD',
+    'TextBox 75': safe(insight.focusArea),
+    'TextBox 77': 'Collection',
+    'TextBox 79': `DPD ${insight.worstBucket.key}: RR ${pct(insight.worstBucket.rr)}`,
+    'TextBox 81': 'Monitoring mingguan',
+    'TextBox 83': 'Prioritas'
+  };
+  for (let slide = 1; slide <= 8; slide++) replaceSlideTexts(zip, slide, maps[slide] || {});
   const buffer = zip.toBuffer();
   const fileName = `Executive_Summary_Jatim5_${disb.monthKey}_${Date.now()}.pptx`;
   const outputPath = path.join(os.tmpdir(), fileName);
