@@ -1217,22 +1217,28 @@ async function isOwnerMessage(message, sender) {
   const configuredOwner = normalizeJid(MAGUS_OWNER_JID);
   if (!configuredOwner) return false;
 
-  // Exact JIDs are trusted directly. PN/LID cross-resolution is accepted only
-  // through Baileys' authenticated signalRepository mapping (never profile names).
+  // WhatsApp may expose both LID and phone-number identities on message metadata.
+  // Compare only explicit authenticated message JIDs; never infer identity from names.
   const key = message?.key || {};
   const candidates = [
     sender,
+    key.senderPn,
+    message?.senderPn,
     key.participant,
     key.participantAlt,
     key.remoteJid,
     key.remoteJidAlt
   ].map(normalizeJid).filter(Boolean);
 
-  if (candidates.includes(configuredOwner)) return true;
+  if (candidates.includes(configuredOwner)) {
+    console.info("[OWNER AUTH] /ppt authorized; exact message identity matched.");
+    return true;
+  }
 
+  // Resolve LID/PN only through Baileys' authenticated mapping when available.
   const lidMapping = sock?.signalRepository?.lidMapping;
   if (!lidMapping) {
-    console.warn("[OWNER AUTH] Owner check denied; authenticated PN/LID mapping unavailable.");
+    console.warn("[OWNER AUTH] Owner check denied; no exact PN match and authenticated PN/LID mapping unavailable.");
     return false;
   }
 
@@ -1250,13 +1256,13 @@ async function isOwnerMessage(message, sender) {
         const mapped = normalizeJid(await lidMapping[method](source));
         if (mapped) mappedCandidates.add(mapped);
       } catch (error) {
-        console.warn("[OWNER AUTH] Authenticated PN/LID lookup unavailable:", error?.message || String(error));
+        console.warn("[OWNER AUTH] Authenticated PN/LID lookup failed:", error?.message || String(error));
       }
     }
   }
 
   const allowed = mappedCandidates.has(configuredOwner);
-  console.info(`[OWNER AUTH] /ppt ${allowed ? "authorized" : "denied"}; candidates=${candidates.length}; authenticatedMappings=${mappedCandidates.size - candidates.length}; configuredDomain=${configuredOwner.split("@")[1] || "invalid"}.`);
+  console.info(`[OWNER AUTH] /ppt ${allowed ? "authorized" : "denied"}; identityFields=${candidates.length}; authenticatedMappings=${mappedCandidates.size - candidates.length}.`);
   return allowed;
 }
 // Resolve the sender profile name from WhatsApp metadata; never use it for owner authorization.
