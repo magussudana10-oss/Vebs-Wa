@@ -877,7 +877,7 @@ ${options.isOwner ? "KONTEKS KEAMANAN: Pengirim ini adalah OWNER Magus Sudana ya
 ${isGroup ? "KONTEKS: Kamu membalas di grup WhatsApp. Respons ringkas dan natural; jaga privasi percakapan pribadi." : "KONTEKS: Kamu membalas chat pribadi. Lanjutkan konteks percakapan yang relevan dan sesuaikan panjang jawaban dengan permintaan pengguna."}
 ${ADVANCED_INTELLIGENCE_LAYER}
 `,
-          temperature: options.lightningMode ? 0.5 : 0.7,
+          temperature: 0.4, // Consistent precision-first generation across lightweight and deep chat modes.
           maxOutputTokens: options.lightningMode ? 800 : (options.fullGroupResponse ? 1800 : 1200)
       };
       let activeContents = contents;
