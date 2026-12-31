@@ -26,6 +26,7 @@ import { detectNtbRejectWorkbook, uploadNtbRejectRows } from "./ntbRejectUpload.
 import { processDpd90Upload } from "./dpd90AutoUpload.js";
 import { createMitraMonthlyReport } from "./mitraMonthlyReport.js";
 import { extractKpDailySnapshot, saveKpDailySnapshot, createDisbReport } from "./disbReport.js";
+import { classifyDisbursementIntent } from "./disbursementIntent.js";
 import { saveRepaymentBucketSnapshot, createRepaymentImages, repaymentAreaAliases } from "./repaymentImageReports.js";
 import { createPptReport } from "./pptReport.js"; // Add-on only: owner-triggered executive PPT.
 
@@ -2102,10 +2103,14 @@ async function handleMessage(message) {
   // /disb, /disbtoday, dan /disbDD-MM-YYYY: terbuka untuk semua pengirim.
   const disbText = !excelDocument && text ? text.replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, "").trim() : "";
   const disbCommand = disbText ? disbText.match(/^\/disb(?:\s*(today)|((?:0[1-9]|[12]\d|3[01])-(?:0[1-9]|1[0-2])-\d{4}))?$/i) : null;
-  if (disbCommand) {
-    let mode = "all";
-    if (disbCommand[1]) mode = "today";
-    else if (disbCommand[2]) {
+  // Natural-language routing is deliberately narrow: only explicit Disbursement/
+  // pencairan questions are routed here; general Jatim 5 performance questions
+  // remain on the existing Gemini conversation path.
+  const disbIntent = !disbCommand ? classifyDisbursementIntent(disbText) : null;
+  if (disbCommand || disbIntent) {
+    let mode = disbIntent?.mode || "all";
+    if (disbCommand?.[1]) mode = "today";
+    else if (disbCommand?.[2]) {
       const [day, month, year] = disbCommand[2].split("-");
       mode = `date:${year}-${month}-${day}`;
     }
