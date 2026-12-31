@@ -1,5 +1,6 @@
 import "./fontconfig-init.js"; // Must run before any module imports Sharp/librsvg.
 import express from "express";
+import { getGeminiModelOrder, getNextReconnectDelay } from "./reliabilityPolicy.js";
 import QRCode from "qrcode";
 import makeWASocket, {
   DisconnectReason,
@@ -209,12 +210,7 @@ const MESSAGE_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 // Model fallback otomatis: jika model utama overload/503, VEBS mencoba model stabil lain.
 // Urutannya bisa disesuaikan melalui GEMINI_MODEL dan GEMINI_FALLBACK_MODEL di Railway.
 function getGeminiModels(options = {}) {
-  // Chat ringan prioritizes the responsive lite fallback after the primary model.
-  // Deep analysis keeps the existing configured fallback order and quality path.
-  const candidates = options.lightningMode
-    ? [GEMINI_MODEL, "gemini-3.5-flash-lite", GEMINI_FALLBACK_MODEL, "gemini-3.6-flash"]
-    : [GEMINI_MODEL, GEMINI_FALLBACK_MODEL, "gemini-3.6-flash", "gemini-3.5-flash-lite"];
-  return [...new Set(candidates.filter(Boolean))];
+  return getGeminiModelOrder(GEMINI_MODEL, GEMINI_FALLBACK_MODEL, options);
 }
 
 app.get("/", (_req, res) => {
@@ -2604,9 +2600,9 @@ async function connectWhatsApp() {
         }
 
         const stableForMs = lastConnectionOpenedAt ? Date.now() - lastConnectionOpenedAt : 0;
-        if (stableForMs >= 5 * 60 * 1000) reconnectDelayMs = 5000;
-        const delay = reconnectDelayMs;
-        reconnectDelayMs = Math.min(Math.round(reconnectDelayMs * 1.7), 120000);
+        const nextReconnect = getNextReconnectDelay(reconnectDelayMs, stableForMs);
+        const delay = nextReconnect.delay;
+        reconnectDelayMs = nextReconnect.nextDelay;
 
         const errorMessage = error?.message || error?.output?.payload?.message || "unknown";
         console.warn(`[WA] Koneksi terputus (code=${code ?? "unknown"}, pesan=${String(errorMessage).slice(0, 180)}); reconnect dalam ${Math.ceil(delay / 1000)} detik.`);
