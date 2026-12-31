@@ -51,6 +51,7 @@ const GROUP_CONTEXT_TTL_MS = 30 * 60 * 1000;
 const GROUP_CONTEXT_MAX_MESSAGES = 100;
 const GROUP_CONTEXT_MAX_CHARS = 18000;
 const groupContexts = new Map();
+const pendingVideoPrompts = new Map();
 let ownerMemories = [];
 let legacyHistorySnapshot = {};
 const pendingOwnerMemoryUpdates = new Map();
@@ -887,7 +888,7 @@ ${ADVANCED_INTELLIGENCE_LAYER}
           model,
           contents: activeContents,
           config
-        }), GEMINI_REQUEST_TIMEOUT_MS, `Gemini ${model}`);
+        }), Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : GEMINI_REQUEST_TIMEOUT_MS, `Gemini ${model}`);
         const part = result.text?.trim();
         finishReason = String(result.candidates?.[0]?.finishReason || "UNKNOWN");
         console.log(`[Gemini] Respons model=${model} bagian=${continuation + 1} finishReason=${finishReason} dalam ${Date.now() - startedAt} ms.`);
@@ -1093,8 +1094,7 @@ async function processVideoAttachment(message, jid, info, promptText, historyKey
   const workDir = path.join(os.tmpdir(), `vebs-video-${Date.now()}-${Math.random().toString(16).slice(2)}`);
   fs.mkdirSync(workDir, { recursive: true, mode: 0o700 });
   try {
-    const downloaded = await downloadMediaMessage(message, "buffer", {}, { reuploadRequest: sock?.updateMediaMessage });
-    const videoBuffer = Buffer.isBuffer(downloaded) ? downloaded : Buffer.from(downloaded);
+    const videoBuffer = await downloadWhatsAppMediaWithRetry(message, { label: "video", attempts: 4 });
     if (!videoBuffer.length || videoBuffer.length > 30 * 1024 * 1024) throw new Error("Video kosong atau melebihi batas 30 MB.");
     if (info.seconds > 180) throw new Error("Durasi video melebihi batas analisis 180 detik.");
     const inputPath = path.join(workDir, "input-video");
@@ -1139,7 +1139,20 @@ async function processVideoAttachment(message, jid, info, promptText, historyKey
 
     const history = histories.get(historyKey) || [];
     const contents = [...history, { role: "user", parts }];
-    const answer = await generateWithModel(contents, getGeminiModels()[0], isGroup, { fullGroupResponse: true, lightningMode: false });
+    const models = getGeminiModels();
+    let answer = "";
+    let lastModelError;
+    for (let modelIndex = 0; modelIndex < models.length; modelIndex++) {
+      const model = models[modelIndex];
+      try {
+        answer = await generateWithModel(contents, model, isGroup, { fullGroupResponse: true, lightningMode: false, timeoutMs: Math.max(90000, Number(process.env.VEBS_VIDEO_GEMINI_TIMEOUT_MS || 90000)) });
+        break;
+      } catch (modelError) {
+        lastModelError = modelError;
+        console.error(`[VIDEO] Model ${model} gagal; ${modelIndex < models.length - 1 ? `beralih ke ${models[modelIndex + 1]}` : "seluruh model cadangan sudah dicoba"}.`);
+      }
+    }
+    if (!answer) throw lastModelError || new Error("Semua model Gemini gagal menganalisis video.");
     histories.set(historyKey, [...contents, { role: "model", parts: [{ text: answer }] }].slice(-MAX_HISTORY_MESSAGES));
     savePersistentMemory();
     const note = `\n\nCatatan pemrosesan: ${frameFiles.length} frame dianalisis; audio ${audioAvailable ? "disertakan sebagai pendukung analisis" : "tidak tersedia/tidak berhasil diekstrak"}. Hasil merupakan analisis sampel frame, bukan pemeriksaan setiap frame video.`;
@@ -1994,10 +2007,13 @@ async function handleMessage(message) {
   const imageInfo = getImageDocument(mediaMessage);
   const genericDocument = getSupportedDocument(mediaMessage);
   const videoInfo = getVideoDocument(mediaMessage);
+  const pendingVideoPrompt = pendingVideoPrompts.get(jid);
+  const hasPendingVideoPrompt = Boolean(pendingVideoPrompt && Date.now() - pendingVideoPrompt.timestamp <= 10 * 60 * 1000);
+  if (pendingVideoPrompt && !hasPendingVideoPrompt) pendingVideoPrompts.delete(jid);
   const actualMention = isGroup && isActualBotMention(message);
   const ownerMessage = await isOwnerMessage(message, sender);
   // Compute group trigger before any command branch that reads it.
-  const groupCall = isGroup && (actualMention || GROUP_TRIGGER_REGEX.test(text));
+  const groupCall = isGroup && (actualMention || GROUP_TRIGGER_REGEX.test(text) || (videoInfo && hasPendingVideoPrompt));
 
   // /ppt: owner-only executive PowerPoint. Isolated add-on; legacy commands remain unchanged.
   const pptCommand = text ? text.replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, "").trim() : "";
@@ -2073,6 +2089,12 @@ async function handleMessage(message) {
       return;
     }
     await sendText(jid, executeOwnerMemoryCommand(memoryCommand, jid));
+    return;
+  }
+
+  if (!videoInfo && text && /\\b(video|rekaman)\\b/i.test(text) && /\\b(analisis|analisa|jelaskan|ringkas|rangkum|ceritakan|identifikasi)\\b/i.test(text) && (!isGroup || groupCall)) {
+    pendingVideoPrompts.set(jid, { text, timestamp: Date.now() });
+    await sendText(jid, "Siap, Pak. Kirim videonya di chat ini, nanti saya analisis sesuai instruksi tadi.");
     return;
   }
 
@@ -2354,14 +2376,16 @@ async function handleMessage(message) {
   }
 
   if (videoInfo) {
-    if (isGroup && !groupCall) return;
+    if (isGroup && !groupCall && !hasPendingVideoPrompt) return;
     const videoDedupeKey = `${jid}:${id || `${Date.now()}-video`}`;
     if (processedMessages.has(videoDedupeKey)) return;
     processedMessages.add(videoDedupeKey);
     if (processedMessages.size > MAX_PROCESSED_IDS) processedMessages.delete(processedMessages.values().next().value);
     acceptedMessageCount++;
     const historyKey = getHistoryKey(jid, sender);
-    const prompt = isGroup ? stripBotCall(text, actualMention) : text;
+    const captionPrompt = isGroup ? stripBotCall(text, actualMention) : text;
+    const prompt = (hasPendingVideoPrompt ? pendingVideoPrompt.text : "") || captionPrompt;
+    if (hasPendingVideoPrompt) pendingVideoPrompts.delete(jid);
     await processVideoAttachment(mediaMessage, jid, videoInfo, prompt, historyKey, isGroup, { fullGroupResponse: actualMention });
     return;
   }
