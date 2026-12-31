@@ -2132,8 +2132,9 @@ async function handleMessage(message) {
       // follow-up questions can analyze the Area/Point data without asking for
       // the same workbook again. Context is isolated by the existing historyKey.
       const followupContext = formatDisbursementFollowupContext(result.summary);
-      const previousHistory = histories.get(historyKey) || [];
-      histories.set(historyKey, [
+      const disbHistoryKey = getHistoryKey(jid, sender);
+      const previousHistory = histories.get(disbHistoryKey) || [];
+      histories.set(disbHistoryKey, [
         ...previousHistory,
         { role: "user", parts: [{ text: disbText || (mode === "today" ? "/disb today" : "/disb") }] },
         { role: "model", parts: [{ text: followupContext }] }
