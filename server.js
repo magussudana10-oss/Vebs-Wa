@@ -1961,14 +1961,7 @@ async function processCollectionReport(message, jid, sender, reports) {
   const messageId = message.key?.id || `${Date.now()}-${Math.random()}`;
   const senderName = String(message.pushName || "").trim() || String(sender || "").split("@")[0] || "Pengirim WhatsApp";
   const receivedAt = new Date(Number(message.messageTimestamp || Math.floor(Date.now() / 1000)) * 1000).toISOString();
-  const prepared = reports.map((report, index) => ({
-    ...report,
-    // Send a normalized number to Apps Script; never send "50.000" as a
-    // JavaScript numeric string because Number("50.000") would become 50.
-    nominal_bayar: report.nominal_bayar_value,
-    whatsapp_message_id: `${jid}:${messageId}:${index + 1}`,
-    received_at: receivedAt, sender_name: senderName
-  }));
+  const prepared = prepareCollectionReports({ reports, jid, messageId, receivedAt, senderName });
   let results;
   try {
     const response = await submitCollectionReport({ reports: prepared });
