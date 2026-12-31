@@ -1,5 +1,7 @@
 import "./fontconfig-init.js"; // Must run before any module imports Sharp/librsvg.
 import express from "express";
+import { isValidQrPageToken } from "./qrAuth.js";
+import { normalizeJid, getOwnerIdentityCandidates } from "./ownerAuth.js";
 import QRCode from "qrcode";
 import makeWASocket, {
   DisconnectReason,
@@ -262,7 +264,8 @@ app.get("/status", (_req, res) => {
 });
 
 app.get("/qr", async (req, res) => {
-  if (req.query.token !== QR_PAGE_TOKEN) return res.status(401).send("Unauthorized");
+  if (!isValidQrPageToken(req.query.token, QR_PAGE_TOKEN)) return res.status(401).send("Unauthorized");
+  res.set("Referrer-Policy", "no-referrer");
   res.set("Cache-Control", "no-store");
   if (connected) {
     return res.type("html").send(`<!doctype html><html lang="id"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VEBS</title><body style="font-family:Arial;text-align:center;padding:32px"><h1>VEBS</h1><h2>WhatsApp sudah terhubung ✅</h2></body></html>`);
@@ -1239,25 +1242,13 @@ function getMentionedJids(message) {
   return Array.isArray(context.mentionedJid) ? context.mentionedJid : [];
 }
 
-function normalizeJid(value) {
-  let jid = String(value || "").trim().toLowerCase();
-  // Remove a device suffix (e.g. :12) before the JID domain.
-  jid = jid.replace(/:\d+(?=@)/, "");
-  // Accept digits-only owner phone numbers and legacy c.us PN JIDs.
-  // Never rewrite @lid identifiers or infer identity from profile names.
-  if (/^\d{7,20}$/.test(jid)) jid += "@s.whatsapp.net";
-  if (/^\d{7,20}@c\.us$/.test(jid)) jid = jid.replace(/@c\.us$/, "@s.whatsapp.net");
-  return jid;
-}
+
 async function isOwnerMessage(message, sender) {
   if (!MAGUS_OWNER_JID) return false;
   const configuredOwner = normalizeJid(MAGUS_OWNER_JID);
   if (!configuredOwner) return false;
   const key = message?.key || {};
-  const candidates = [
-    sender, key.senderPn, message?.senderPn, key.participant,
-    key.participantAlt, key.remoteJid, key.remoteJidAlt
-  ].map(normalizeJid).filter(Boolean);
+  const candidates = getOwnerIdentityCandidates(message, sender);
   if (candidates.includes(configuredOwner)) {
     console.info("[OWNER AUTH] /ppt authorized; exact message identity matched.");
     return true;
