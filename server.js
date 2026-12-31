@@ -1,6 +1,7 @@
 import "./fontconfig-init.js"; // Must run before any module imports Sharp/librsvg.
 import express from "express";
 import { isValidQrPageToken } from "./qrAuth.js";
+import { normalizeJid, getOwnerIdentityCandidates } from "./ownerAuth.js";
 import QRCode from "qrcode";
 import makeWASocket, {
   DisconnectReason,
@@ -1241,25 +1242,13 @@ function getMentionedJids(message) {
   return Array.isArray(context.mentionedJid) ? context.mentionedJid : [];
 }
 
-function normalizeJid(value) {
-  let jid = String(value || "").trim().toLowerCase();
-  // Remove a device suffix (e.g. :12) before the JID domain.
-  jid = jid.replace(/:\d+(?=@)/, "");
-  // Accept digits-only owner phone numbers and legacy c.us PN JIDs.
-  // Never rewrite @lid identifiers or infer identity from profile names.
-  if (/^\d{7,20}$/.test(jid)) jid += "@s.whatsapp.net";
-  if (/^\d{7,20}@c\.us$/.test(jid)) jid = jid.replace(/@c\.us$/, "@s.whatsapp.net");
-  return jid;
-}
+
 async function isOwnerMessage(message, sender) {
   if (!MAGUS_OWNER_JID) return false;
   const configuredOwner = normalizeJid(MAGUS_OWNER_JID);
   if (!configuredOwner) return false;
   const key = message?.key || {};
-  const candidates = [
-    sender, key.senderPn, message?.senderPn, key.participant,
-    key.participantAlt, key.remoteJid, key.remoteJidAlt
-  ].map(normalizeJid).filter(Boolean);
+  const candidates = getOwnerIdentityCandidates(message, sender);
   if (candidates.includes(configuredOwner)) {
     console.info("[OWNER AUTH] /ppt authorized; exact message identity matched.");
     return true;
