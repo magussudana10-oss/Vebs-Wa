@@ -31,3 +31,19 @@ test("video prompt sent separately is scoped and expires", () => {
 test("generic Gemini timeout remains unchanged unless a call opts in", () => {
   assert.match(source, /Number\(options\.timeoutMs\) > 0 \? Number\(options\.timeoutMs\) : GEMINI_REQUEST_TIMEOUT_MS/);
 });
+
+
+test("video analysis retries transient Gemini overload twice before fallback", () => {
+  const start = source.indexOf("async function processVideoAttachment(");
+  const end = source.indexOf("\nasync function processGenericDocument(", start);
+  const body = source.slice(start, end);
+  assert.match(body, /maxAttemptsPerModel:\s*2/);
+  assert.match(source, /const maxAttempts = Math\.max\(1, Math\.min\(3, Number\(options\.maxAttemptsPerModel\) \|\| GEMINI_MAX_ATTEMPTS_PER_MODEL\)\)/);
+  assert.match(source, /const retryDelayMs = Math\.min\(4000, 1500 \* \(2 \*\* \(attempt - 1\)\)\)/);
+  assert.match(body, /for \(let modelIndex = 0; modelIndex < models\.length; modelIndex\+\+\)/);
+});
+
+test("Gemini retries remain opt-in so generic requests keep baseline behavior", () => {
+  assert.match(source, /const GEMINI_MAX_ATTEMPTS_PER_MODEL = 1/);
+  assert.match(source, /maxAttemptsPerModel:\s*2/);
+});
