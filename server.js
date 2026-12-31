@@ -807,7 +807,8 @@ function isModelOrAccessError(error) {
 
 async function generateWithModel(contents, model, isGroup, options = {}) {
   let lastError;
-  for (let attempt = 1; attempt <= GEMINI_MAX_ATTEMPTS_PER_MODEL; attempt++) {
+  const maxAttempts = Math.max(1, Math.min(3, Number(options.maxAttemptsPerModel) || GEMINI_MAX_ATTEMPTS_PER_MODEL));
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
       const startedAt = Date.now();
       const senderIdentityInstruction = options.senderName
@@ -912,12 +913,12 @@ ${ADVANCED_INTELLIGENCE_LAYER}
     } catch (error) {
       lastError = error;
       const details = errorDetails(error);
-      console.error(`[Gemini] model=${model} attempt=${attempt}/${GEMINI_MAX_ATTEMPTS_PER_MODEL} status=${details.statusCode ?? details.statusText ?? "unknown"} error=${details.message.slice(0, 300)}`);
+      console.error(`[Gemini] model=${model} attempt=${attempt}/${maxAttempts} status=${details.statusCode ?? details.statusText ?? "unknown"} error=${details.message.slice(0, 300)}`);
       // Model salah/tidak diizinkan: langsung coba model berikutnya, jangan buang waktu retry.
       if (isModelOrAccessError(error)) break;
-      if (!isRetryableGeminiError(error) || attempt === GEMINI_MAX_ATTEMPTS_PER_MODEL) break;
-      const retryDelayMs = Math.min(3000, 900 * (2 ** (attempt - 1)));
-      console.warn(`[Gemini] Gangguan sementara pada ${model}; retry ${attempt + 1}/${GEMINI_MAX_ATTEMPTS_PER_MODEL} dalam ${retryDelayMs} ms.`);
+      if (!isRetryableGeminiError(error) || attempt === maxAttempts) break;
+      const retryDelayMs = Math.min(4000, 1500 * (2 ** (attempt - 1)));
+      console.warn(`[Gemini] Gangguan sementara pada ${model}; retry ${attempt + 1}/${maxAttempts} dalam ${retryDelayMs} ms.`);
       await sleep(retryDelayMs);
     }
   }
@@ -1145,7 +1146,7 @@ async function processVideoAttachment(message, jid, info, promptText, historyKey
     for (let modelIndex = 0; modelIndex < models.length; modelIndex++) {
       const model = models[modelIndex];
       try {
-        answer = await generateWithModel(contents, model, isGroup, { fullGroupResponse: true, lightningMode: false, timeoutMs: Math.max(90000, Number(process.env.VEBS_VIDEO_GEMINI_TIMEOUT_MS || 90000)) });
+        answer = await generateWithModel(contents, model, isGroup, { fullGroupResponse: true, lightningMode: false, maxAttemptsPerModel: 2, timeoutMs: Math.max(90000, Number(process.env.VEBS_VIDEO_GEMINI_TIMEOUT_MS || 90000)) });
         break;
       } catch (modelError) {
         lastModelError = modelError;
