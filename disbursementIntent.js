@@ -1,6 +1,6 @@
 // Narrow natural-language intent routing for the existing Disbursement report handler.
 const DISBURSEMENT_TERMS = /\b(disbursement|disb|pencairan|pencair|dicairkan|cair)\b/i;
-const TODAY_TERMS = /\b(hari ini|hari\s+ini|today|sekarang|per hari ini|hari\s+ini\s+tadi)\b/i;
+const TODAY_TERMS = /\b(hari ini|hari\s+ini|today|sekarang|per\s*hari\s+ini|hari\s+ini\s+tadi)\b/i;
 const MONTH_TERMS = /\b(bulan ini|bulan berjalan|bulan sekarang|month to date|mtd|bulanan|bulan ini)\b/i;
 
 function normalizeText(value) {
