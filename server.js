@@ -1,6 +1,9 @@
 import "./fontconfig-init.js"; // Must run before any module imports Sharp/librsvg.
 import express from "express";
 import { isValidQrPageToken } from "./qrAuth.js";
+import { getOwnerIdentityCandidates } from "./ownerAuth.js";
+import { getGeminiModelOrder, getNextReconnectDelay } from "./reliabilityPolicy.js";
+import { prepareCollectionReports } from "./amcollPayload.js";
 import QRCode from "qrcode";
 import makeWASocket, {
   DisconnectReason,
@@ -210,12 +213,7 @@ const MESSAGE_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 // Model fallback otomatis: jika model utama overload/503, VEBS mencoba model stabil lain.
 // Urutannya bisa disesuaikan melalui GEMINI_MODEL dan GEMINI_FALLBACK_MODEL di Railway.
 function getGeminiModels(options = {}) {
-  // Chat ringan prioritizes the responsive lite fallback after the primary model.
-  // Deep analysis keeps the existing configured fallback order and quality path.
-  const candidates = options.lightningMode
-    ? [GEMINI_MODEL, "gemini-3.5-flash-lite", GEMINI_FALLBACK_MODEL, "gemini-3.6-flash"]
-    : [GEMINI_MODEL, GEMINI_FALLBACK_MODEL, "gemini-3.6-flash", "gemini-3.5-flash-lite"];
-  return [...new Set(candidates.filter(Boolean))];
+  return getGeminiModelOrder(GEMINI_MODEL, GEMINI_FALLBACK_MODEL, options);
 }
 
 app.get("/", (_req, res) => {
@@ -1233,10 +1231,7 @@ async function isOwnerMessage(message, sender) {
   const configuredOwner = normalizeJid(MAGUS_OWNER_JID);
   if (!configuredOwner) return false;
   const key = message?.key || {};
-  const candidates = [
-    sender, key.senderPn, message?.senderPn, key.participant,
-    key.participantAlt, key.remoteJid, key.remoteJidAlt
-  ].map(normalizeJid).filter(Boolean);
+  const candidates = getOwnerIdentityCandidates(message, sender);
   if (candidates.includes(configuredOwner)) {
     console.info("[OWNER AUTH] /ppt authorized; exact message identity matched.");
     return true;
@@ -1940,14 +1935,7 @@ async function processCollectionReport(message, jid, sender, reports) {
   const messageId = message.key?.id || `${Date.now()}-${Math.random()}`;
   const senderName = String(message.pushName || "").trim() || String(sender || "").split("@")[0] || "Pengirim WhatsApp";
   const receivedAt = new Date(Number(message.messageTimestamp || Math.floor(Date.now() / 1000)) * 1000).toISOString();
-  const prepared = reports.map((report, index) => ({
-    ...report,
-    // Send a normalized number to Apps Script; never send "50.000" as a
-    // JavaScript numeric string because Number("50.000") would become 50.
-    nominal_bayar: report.nominal_bayar_value,
-    whatsapp_message_id: `${jid}:${messageId}:${index + 1}`,
-    received_at: receivedAt, sender_name: senderName
-  }));
+  const prepared = prepareCollectionReports({ reports, jid, messageId, receivedAt, senderName });
   let results;
   try {
     const response = await submitCollectionReport({ reports: prepared });
@@ -2583,9 +2571,9 @@ async function connectWhatsApp() {
         }
 
         const stableForMs = lastConnectionOpenedAt ? Date.now() - lastConnectionOpenedAt : 0;
-        if (stableForMs >= 5 * 60 * 1000) reconnectDelayMs = 5000;
-        const delay = reconnectDelayMs;
-        reconnectDelayMs = Math.min(Math.round(reconnectDelayMs * 1.7), 120000);
+        const nextReconnect = getNextReconnectDelay(reconnectDelayMs, stableForMs);
+        const delay = nextReconnect.delay;
+        reconnectDelayMs = nextReconnect.nextDelay;
 
         const errorMessage = error?.message || error?.output?.payload?.message || "unknown";
         console.warn(`[WA] Koneksi terputus (code=${code ?? "unknown"}, pesan=${String(errorMessage).slice(0, 180)}); reconnect dalam ${Math.ceil(delay / 1000)} detik.`);
