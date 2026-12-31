@@ -1,5 +1,6 @@
 import "./fontconfig-init.js"; // Must run before any module imports Sharp/librsvg.
 import express from "express";
+import { prepareCollectionReports } from "./amcollPayload.js";
 import QRCode from "qrcode";
 import makeWASocket, {
   DisconnectReason,
