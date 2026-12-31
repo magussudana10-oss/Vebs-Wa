@@ -1,5 +1,6 @@
 import "./fontconfig-init.js"; // Must run before any module imports Sharp/librsvg.
 import express from "express";
+import { isValidQrPageToken } from "./qrAuth.js";
 import QRCode from "qrcode";
 import makeWASocket, {
   DisconnectReason,
@@ -262,7 +263,8 @@ app.get("/status", (_req, res) => {
 });
 
 app.get("/qr", async (req, res) => {
-  if (req.query.token !== QR_PAGE_TOKEN) return res.status(401).send("Unauthorized");
+  if (!isValidQrPageToken(req.query.token, QR_PAGE_TOKEN)) return res.status(401).send("Unauthorized");
+  res.set("Referrer-Policy", "no-referrer");
   res.set("Cache-Control", "no-store");
   if (connected) {
     return res.type("html").send(`<!doctype html><html lang="id"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VEBS</title><body style="font-family:Arial;text-align:center;padding:32px"><h1>VEBS</h1><h2>WhatsApp sudah terhubung ✅</h2></body></html>`);
