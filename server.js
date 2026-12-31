@@ -227,37 +227,14 @@ app.get("/health", (_req, res) => {
 });
 
 app.get("/status", (_req, res) => {
+  // Public status is intentionally limited to service availability.
+  // Detailed operational configuration and business metadata stay server-side.
   res.set("Cache-Control", "no-store");
   res.json({
     bot: BOT_NAME,
     whatsapp: connected ? "connected" : "disconnected",
     whatsappState: connected ? "open" : (starting ? "connecting" : (loggedOut ? "logged_out" : "reconnecting")),
-    lastDisconnectCode,
-    lastDisconnectAt,
-    qrAvailable: Boolean(latestQR),
-    qrUpdatedAt,
-    assistantRole: "Personal AI assistant for RM Magus Sudana, Regional Jawa Timur 5",
-    persistentMemory: MEMORY_ENABLED,
-    ownerMemoryEntries: ownerMemories.length,
-    groupContext: "same-group temporary context, 30-minute TTL; not persisted",
-    excelAutomation: "one report per Excel file; group/private auto-processing without mention",
-    disbursementTarget: `${DISBURSEMENT_SHEET_ID}/${DISBURSEMENT_TARGET_TAB_PREFIX} [bulan berjalan]`,
-    savedConversationContexts: histories.size,
-    primaryGeminiModel: GEMINI_MODEL,
-    fallbackGeminiModels: getGeminiModels().filter(model => model !== GEMINI_MODEL),
-    groupTrigger: "normal group replies require VEBS mention; Excel attachments and AMCOLL reports auto-process without mention",
-    ownerAuthorization: MAGUS_OWNER_JID ? "configured" : "not_configured_fail_closed",
-    imageAnalysis: "image/PDF + quoted media context when accessible",
-    documentAnalysis: "txt/csv/docx/pptx/pdf (extraction limits apply)",
-    videoAnalysis: "FFmpeg frame analysis with optional audio/transcript; analysis-only output",
-    excelAnalysis: "xlsx/xls/csv attachment; scope follows requested area/branch when identifiable",
-    autoCollectionAmcoll: AMCOLL_WEBAPP_URL && AMCOLL_API_TOKEN ? "configured" : "not_configured",
-    autoUploadKpDaily: KPDAILY_WEBAPP_URL && KPDAILY_API_TOKEN ? "configured" : "not_configured",
-    autoUploadCurrent: CURRENT_WEBAPP_URL && CURRENT_API_TOKEN ? "configured" : "not_configured",
-    kpiTargets: { current: 0.986, dpd1_30: 0.59, dpd31_60: 0.25, dpd61_90: 0.07 },
-    incomingUpsertEvents: incomingEventCount,
-    acceptedMessages: acceptedMessageCount,
-    lastIncomingAt
+    qrAvailable: Boolean(latestQR)
   });
 });
 
