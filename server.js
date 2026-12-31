@@ -27,6 +27,7 @@ import { processDpd90Upload } from "./dpd90AutoUpload.js";
 import { createMitraMonthlyReport } from "./mitraMonthlyReport.js";
 import { extractKpDailySnapshot, saveKpDailySnapshot, createDisbReport } from "./disbReport.js";
 import { classifyDisbursementIntent } from "./disbursementIntent.js";
+import { formatDisbursementFollowupContext } from "./disbursementFollowupContext.js";
 import { saveRepaymentBucketSnapshot, createRepaymentImages, repaymentAreaAliases } from "./repaymentImageReports.js";
 import { createPptReport } from "./pptReport.js"; // Add-on only: owner-triggered executive PPT.
 
@@ -2127,7 +2128,18 @@ async function handleMessage(message) {
       const result = await createDisbReport({ snapshotPath: KPDAILY_SNAPSHOT_PATH, mode, targetRows });
       if (!result.ok) { await sendText(jid, result.text); return; }
       await sock.sendMessage(jid, { image: result.image, mimetype: "image/png", fileName: result.fileName, caption: result.caption });
-      console.log(`[DISB] Gambar terkirim: mode=${mode}; NOA=${result.summary.total.noa}; ${isGroup ? "group" : "private"}.`);
+      // Preserve the exact report snapshot in this chat's Gemini history so
+      // follow-up questions can analyze the Area/Point data without asking for
+      // the same workbook again. Context is isolated by the existing historyKey.
+      const followupContext = formatDisbursementFollowupContext(result.summary);
+      const previousHistory = histories.get(historyKey) || [];
+      histories.set(historyKey, [
+        ...previousHistory,
+        { role: "user", parts: [{ text: disbText || (mode === "today" ? "/disb today" : "/disb") }] },
+        { role: "model", parts: [{ text: followupContext }] }
+      ].slice(-MAX_HISTORY_MESSAGES));
+      savePersistentMemory();
+      console.log(`[DISB] Gambar terkirim dan konteks follow-up tersimpan: mode=${mode}; NOA=${result.summary.total.noa}; ${isGroup ? "group" : "private"}.`);
     } catch (disbError) {
       console.error("[DISB] Gagal membuat report:", disbError?.message || String(disbError));
       await sendText(jid, `⚠️ Report /disb gagal dibuat: ${String(disbError?.message || disbError).slice(0, 300)}`).catch(() => {});
