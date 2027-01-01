@@ -30,6 +30,7 @@ import { classifyDisbursementIntent } from "./disbursementIntent.js";
 import { formatDisbursementFollowupContext } from "./disbursementFollowupContext.js";
 import { saveRepaymentBucketSnapshot, createRepaymentImages, repaymentAreaAliases } from "./repaymentImageReports.js";
 import { createPptReport } from "./pptReport.js"; // Add-on only: owner-triggered executive PPT.
+import { registerDashboardRoutes } from "./dashboardWeb.js"; // Add-on: web dashboard /dashboard (read-only).
 
 const app = express();
 app.disable("x-powered-by");
@@ -2684,6 +2685,15 @@ async function connectWhatsApp() {
     }
   }
 }
+
+// Web dashboard Jatim 5 (read-only). Akses dengan token: DASHBOARD_TOKEN, atau QR_PAGE_TOKEN bila DASHBOARD_TOKEN kosong.
+registerDashboardRoutes(app, {
+  token: (process.env.DASHBOARD_TOKEN || QR_PAGE_TOKEN || "").trim(),
+  snapshotPath: KPDAILY_SNAPSHOT_PATH,
+  repaymentPath: process.env.VEBS_REPAYMENT_SNAPSHOT_PATH || "/data/vebs-repayment-snapshots.json",
+  botName: BOT_NAME,
+  getTargetRows: period => fetchDisbursementTargets(currentJakartaMonth(new Date(Date.UTC(Number(period.slice(0, 4)), Number(period.slice(5, 7)) - 1, 15))))
+});
 
 const server = app.listen(PORT, "0.0.0.0", () => {
   console.log(`[VEBS] HTTP server berjalan di port ${PORT}.`);
