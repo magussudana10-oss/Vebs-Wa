@@ -130,7 +130,8 @@ export function extractKpDailySnapshot(XLSX, buffer, fileName = "") {
           status: String(r[pos.get("status_cair")] ?? "").trim(),
           disbDate: toIsoDate(r[pos.get("disbursement_date")], XLSX),
           approveDate: toIsoDate(r[pos.get("tanggal_approve_uk")], XLSX),
-          cycle: pos.has("kategori_cycle") ? String(r[pos.get("kategori_cycle")] ?? "").trim() : ""
+          cycle: pos.has("kategori_cycle") ? String(r[pos.get("kategori_cycle")] ?? "").trim() : "",
+          bp: pos.has("bp") ? String(r[pos.get("bp")] ?? "").trim() : ""
         };
         const prev = byLoan.get(loanId);
         // Jika loan_id dobel, prioritaskan status Sudah Cair.
