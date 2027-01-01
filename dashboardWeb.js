@@ -21,7 +21,7 @@ function isJatim5(value) {
   return ["jawatimur5", "jatim5", "regionaljawatimur5"].includes(key);
 }
 function targetToJuta(value) {
-  const amount = typeof value === "number" ? value : Number(String(value ?? "").replace(/[^\\d]/g, ""));
+  const amount = typeof value === "number" ? value : Number(String(value ?? "").replace(/[^\d]/g, ""));
   if (!Number.isFinite(amount)) return null;
   return amount > 1_000_000 ? amount / 1_000_000 : amount;
 }
