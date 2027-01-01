@@ -14,10 +14,10 @@ import { loadKpDailySnapshot, jakartaToday } from "./disbReport.js";
 
 // Helpers lokal dashboard: tidak mengubah API/aturan modul /disb.
 function norm(value) {
-  return String(value ?? "").normalize("NFKC").trim().replace(/\\s+/g, " ").toLocaleLowerCase("id-ID");
+  return String(value ?? "").normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase("id-ID");
 }
 function isJatim5(value) {
-  const key = String(value ?? "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+  const key = String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
   return ["jawatimur5", "jatim5", "regionaljawatimur5"].includes(key);
 }
 function targetToJuta(value) {
