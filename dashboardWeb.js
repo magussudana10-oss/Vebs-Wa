@@ -10,7 +10,21 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isValidQrPageToken } from "./qrAuth.js";
-import { loadKpDailySnapshot, jakartaToday, norm, isJatim5, targetToJuta } from "./disbReport.js";
+import { loadKpDailySnapshot, jakartaToday } from "./disbReport.js";
+
+// Helpers lokal dashboard: tidak mengubah API/aturan modul /disb.
+function norm(value) {
+  return String(value ?? "").normalize("NFKC").trim().replace(/\\s+/g, " ").toLocaleLowerCase("id-ID");
+}
+function isJatim5(value) {
+  const key = String(value ?? "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+  return ["jawatimur5", "jatim5", "regionaljawatimur5"].includes(key);
+}
+function targetToJuta(value) {
+  const amount = typeof value === "number" ? value : Number(String(value ?? "").replace(/[^\\d]/g, ""));
+  if (!Number.isFinite(amount)) return null;
+  return amount > 1_000_000 ? amount / 1_000_000 : amount;
+}
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ASSET_DIR = path.join(HERE, "dashboard");
