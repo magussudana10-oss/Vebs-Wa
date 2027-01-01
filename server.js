@@ -573,6 +573,32 @@ function parseDisbursementRows(rows, targetRows, monthInfo = currentJakartaMonth
   }), { target: 0, achievement: 0, noa: 0, paid: 0, waiting: 0 });
   return { month: monthInfo.period, tab: monthInfo.tab, areas, total: { ...total, achievementPct: total.target > 0 ? total.achievement / total.target : null, gap: total.target - total.achievement }, excludedFailed, excludedOtherStatus, excludedOutsideMonth, unmatchedLoans: normalizedRows.filter(row => isJatim5Row(row) && String(row.loan_id ?? "").trim()).length - unique.size };
 }
+async function fetchKpDailyDashboardSnapshot(period) {
+  if (!/^\d{4}-\d{2}$/.test(String(period || ""))) throw new Error("Periode Kp Daily tidak valid.");
+  const monthNames = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+  const requested = new Date(Date.UTC(Number(period.slice(0, 4)), Number(period.slice(5, 7)) - 1, 1));
+  const errors = [];
+  for (let offset = 0; offset < 12; offset++) {
+    const candidate = new Date(Date.UTC(requested.getUTCFullYear(), requested.getUTCMonth() - offset, 1));
+    const tab = "Kp Daily " + monthNames[candidate.getUTCMonth()];
+    const url = "https://docs.google.com/spreadsheets/d/" + encodeURIComponent(DISBURSEMENT_SHEET_ID) + "/gviz/tq?tqx=out:csv&sheet=" + encodeURIComponent(tab);
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(25000), headers: { Accept: "text/csv,text/plain,*/*" } });
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const csv = await response.text();
+      if (!csv || /<!doctype html|accounts.google.com|request access|not found/i.test(csv.slice(0, 1200))) throw new Error("akses atau tab tidak tersedia");
+      const snapshot = extractKpDailySnapshot(XLSX, Buffer.from(csv, "utf8"), tab);
+      if (!snapshot || !snapshot.rows || !snapshot.rows.length) throw new Error("data kosong atau header tidak sesuai");
+      snapshot.fileName = "Google Sheets — " + tab;
+      snapshot.source = "google-sheets";
+      return snapshot;
+    } catch (error) {
+      errors.push(tab + ": " + String(error && (error.message || error) || error).slice(0, 100));
+    }
+  }
+  throw new Error("Tidak menemukan tab Kp Daily yang dapat dibaca dalam 12 bulan terakhir. " + errors.slice(0, 3).join("; "));
+}
+
 async function fetchDisbursementTargets(monthInfo = currentJakartaMonth()) {
   const url = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(DISBURSEMENT_SHEET_ID)}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(monthInfo.tab)}`;
   const response = await fetch(url, { signal: AbortSignal.timeout(20000), headers: { Accept: "text/csv,text/plain,*/*" } });
@@ -2692,7 +2718,8 @@ registerDashboardRoutes(app, {
   snapshotPath: KPDAILY_SNAPSHOT_PATH,
   repaymentPath: process.env.VEBS_REPAYMENT_SNAPSHOT_PATH || "/data/vebs-repayment-snapshots.json",
   botName: BOT_NAME,
-  getTargetRows: period => fetchDisbursementTargets(currentJakartaMonth(new Date(Date.UTC(Number(period.slice(0, 4)), Number(period.slice(5, 7)) - 1, 15))))
+  getTargetRows: period => fetchDisbursementTargets(currentJakartaMonth(new Date(Date.UTC(Number(period.slice(0, 4)), Number(period.slice(5, 7)) - 1, 15)))),
+  getKpDailySnapshot: period => fetchKpDailyDashboardSnapshot(period)
 });
 
 const server = app.listen(PORT, "0.0.0.0", () => {
