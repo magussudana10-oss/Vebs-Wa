@@ -204,7 +204,7 @@ function parseCookies(header) {
   return out;
 }
 
-export function registerDashboardRoutes(app, { token, snapshotPath, getTargetRows, repaymentPath, botName = "VEBS" }) {
+export function registerDashboardRoutes(app, { token, snapshotPath, getTargetRows, getKpDailySnapshot, repaymentPath, botName = "VEBS" }) {
   const targetCache = new Map();
   const targetsFor = async period => {
     const cached = targetCache.get(period);
@@ -241,13 +241,27 @@ export function registerDashboardRoutes(app, { token, snapshotPath, getTargetRow
     if (!authorized(req)) return deny(res, 401, "Unauthorized");
     res.set("Cache-Control", "no-store").set("Referrer-Policy", "no-referrer");
     try {
-      const snapshot = loadKpDailySnapshot(snapshotPath);
-      if (!snapshot) return res.status(200).json({ empty: true, message: "Belum ada data Kp Daily tersimpan. Kirim file Kp Daily ke VEBS dulu." });
+      const savedSnapshot = loadKpDailySnapshot(snapshotPath);
       const now = new Date();
       const wanted = typeof req.query.period === "string" ? req.query.period : null;
-      const probe = buildDashboardData({ snapshot, period: wanted, now });
+      const savedPeriods = listPeriods(savedSnapshot);
+      const requestedPeriod = wanted || savedPeriods[0] || jakartaToday(now).slice(0, 7);
+      let snapshot = savedSnapshot;
+      let sheetSourceError = null;
+      if (typeof getKpDailySnapshot === "function") {
+        try {
+          const liveSnapshot = await getKpDailySnapshot(requestedPeriod);
+          if (liveSnapshot && liveSnapshot.rows && liveSnapshot.rows.length) snapshot = liveSnapshot;
+        } catch (error) {
+          sheetSourceError = String(error && (error.message || error) || error).slice(0, 220);
+          console.warn("[DASHBOARD] Google Sheets Kp Daily tidak terbaca; memakai snapshot lokal bila tersedia:", sheetSourceError);
+        }
+      }
+      if (!snapshot) return res.status(200).json({ empty: true, message: sheetSourceError || "Belum ada data Kp Daily dari Google Sheets maupun snapshot lokal." });
+      const probe = buildDashboardData({ snapshot, period: requestedPeriod, now });
       const targets = await targetsFor(probe.meta.period);
       const data = buildDashboardData({ snapshot, targetRows: targets.rows, targetError: targets.error, repayment: repaymentPath ? readRepaymentSummary(repaymentPath) : null, period: probe.meta.period, now });
+      if (sheetSourceError) data.meta.sourceFallbackWarning = sheetSourceError;
       res.json(data);
     } catch (error) {
       console.error("[DASHBOARD] Gagal membuat data:", error?.message || String(error));
